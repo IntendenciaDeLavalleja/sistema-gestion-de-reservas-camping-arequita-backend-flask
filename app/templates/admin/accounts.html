@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% from 'admin/_icons.html' import icon %}
+{% block title %}Administradores{% endblock %}
+
+{% block content %}
+  <div class="panel-heading">
+    <h1>Administradores</h1>
+    <div class="panel-form-buttons">
+      <a href="{{ url_for('admin.tools') }}" class="btn btn-ghost">{{ icon('left', 18) }} Más opciones</a>
+      <a href="{{ url_for('admin.create_admin_account') }}" class="btn btn-primary">{{ icon('plus', 18) }} Nueva cuenta</a>
+    </div>
+  </div>
+
+  <div class="panel-data-region" tabindex="0" role="region" aria-labelledby="accounts-caption">
+    <table class="panel-data-table">
+      <caption class="sr-only" id="accounts-caption">Cuentas de administración</caption>
+      <thead>
+        <tr>
+          <th scope="col">Usuario</th>
+          <th scope="col">Correo de acceso</th>
+          <th scope="col">Rol</th>
+          <th scope="col">Acceso</th>
+          <th scope="col">Cuenta</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for account in accounts %}
+        <tr>
+          <th scope="row">{{ account.username }}</th>
+          <td>{{ account.email }}</td>
+          <td>{{ roles['superadmin' if account.is_superuser else 'admin'] }}</td>
+          <td>
+            <span class="panel-status" data-status="{{ 'activo' if account.is_active else 'archivado_admin' }}">
+              {{ 'Activo' if account.is_active else 'Desactivado' }}
+            </span>
+          </td>
+          <td>
+            {% if account.id != current_user.id %}
+              <a href="{{ url_for('admin.edit_admin_account', account_id=account.id) }}" class="btn btn-ghost btn-sm" aria-label="Editar a {{ account.username }}">Editar</a>
+            {% else %}
+              <span class="panel-field-hint">Tu cuenta</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

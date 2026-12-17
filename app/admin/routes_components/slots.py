@@ -2,7 +2,7 @@ from flask import render_template, request, redirect, url_for, flash
 from flask_login import login_required
 from app.extensions import db
 from app.models.agenda import Locality, Procedure, AppointmentSlot
-from app.utils.logging_helper import log_activity
+from app.utils.logging_helper import add_activity, log_activity
 from .. import admin_bp
 from datetime import datetime
 
@@ -45,6 +45,8 @@ def slots():
                     max_capacity=capacity
                 )
                 db.session.add(slot)
+                db.session.flush()
+                add_activity('SLOT_CREATE', f'Turno #{slot.id}')
                 db.session.commit()
                 flash('Turno creado correctamente', 'success')
         except Exception as e:
@@ -83,6 +85,7 @@ def delete_slot(id):
     if slot.current_bookings > 0:
         flash('No se puede eliminar un turno que ya tiene reservas', 'error')
     else:
+        add_activity('SLOT_DELETE', f'Turno #{slot.id}')
         db.session.delete(slot)
         db.session.commit()
         flash('Turno eliminado', 'success')

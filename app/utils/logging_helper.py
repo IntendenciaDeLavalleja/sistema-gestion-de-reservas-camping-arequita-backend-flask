@@ -1,39 +1,30 @@
-from flask import request
+from flask import current_app, has_request_context, request
 from flask_login import current_user
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.extensions import db
 from app.models.user import ActivityLog
 
+
+def add_activity(action, details=None, user=None):
+    """Añade un evento a la transacción actual."""
+    in_request = has_request_context()
+    actor = user if user is not None else (current_user if in_request else None)
+    db.session.add(ActivityLog(
+        user_id=actor.id if actor and actor.is_authenticated else None,
+        username=actor.username if actor and actor.is_authenticated else 'ANÓNIMO',
+        action=action,
+        details=details,
+        ip_address=(request.remote_addr or '')[:45] if in_request else None,
+        user_agent=request.user_agent.string[:1024] if in_request else None,
+    ))
+
+
 def log_activity(action, details=None, user=None):
-    """
-    Registra una actividad en la base de datos con información forense.
-    """
+    """Registra un evento tras completar una operación que ya se guardó."""
     try:
-        # Si no se pasa un usuario explícitamente, intentar obtener el actual
-        user_id = None
-        username = "ANÓNIMO"
-        
-        if user:
-            user_id = user.id
-            username = user.username
-        elif current_user and current_user.is_authenticated:
-            user_id = current_user.id
-            username = current_user.username
-            
-        # Obtener información de la petición
-        ip = request.remote_addr
-        user_agent = request.user_agent.string
-        
-        log = ActivityLog(
-            user_id=user_id,
-            username=username,
-            action=action,
-            details=details,
-            ip_address=ip,
-            user_agent=user_agent
-        )
-        
-        db.session.add(log)
+        add_activity(action, details, user)
         db.session.commit()
-    except Exception as e:
-        # Fallback para no romper el flujo principal si el logging falla
-        print(f"Error registrando actividad: {e}")
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception('No se pudo registrar el evento %s', action)

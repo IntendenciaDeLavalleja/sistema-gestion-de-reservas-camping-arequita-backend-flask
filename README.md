@@ -91,7 +91,7 @@ La comprobación de salud de Docker consulta `GET /ready` para verificar el acce
    flask --app app:create_app db current
    ```
 
-3. Antes de abrir, comprobá que la revisión sea `a13c57be924d`, que `SELECT COUNT(*) FROM pre_reservations;` devuelva cero y que `GET /ready` responda 200. Revisá los cupos. La revisión `e24f865dbff3` recupera primero las unidades descontadas por reservas confirmadas y activas. Las unidades fuera de servicio siguen deshabilitadas.
+3. Antes de abrir, comprobá que `flask --app app:create_app db current` coincida con `flask --app app:create_app db heads`, que `SELECT COUNT(*) FROM pre_reservations;` devuelva cero y que `GET /ready` responda 200. Revisá los cupos. La revisión `e24f865dbff3` recupera primero las unidades descontadas por reservas confirmadas y activas. Las unidades fuera de servicio siguen deshabilitadas.
 
 Después de esta migración, reiniciar o repetir la actualización no borra reservas nuevas. Si hay un fallo, mantené la pausa y verificá la revisión, ya que MariaDB puede haber aplicado una parte. Para recuperar las reservas eliminadas, restaurá el respaldo antes de reabrir.
 

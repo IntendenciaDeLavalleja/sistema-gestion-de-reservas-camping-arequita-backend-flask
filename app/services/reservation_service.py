@@ -3,8 +3,7 @@ import secrets
 import string
 import uuid
 from collections import defaultdict
-from datetime import UTC, date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date, datetime, timedelta
 
 from flask import current_app
 from email_validator import EmailNotValidError, validate_email
@@ -13,10 +12,10 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
 from app.models.camping import CampingService, PreReservation
-from app.utils.clock import utc_now
+from app.utils.clock import CAMPING_TIME_ZONE, camping_datetime, parse_calendar_date, utc_now
+from app.utils.logging_helper import add_activity
 
 
-CAMPING_TIME_ZONE = ZoneInfo('America/Montevideo')
 MAX_STAY_NIGHTS = 366
 HOLD_TIME = timedelta(hours=24)
 PAYMENT_METHODS = {
@@ -41,7 +40,7 @@ def camping_today() -> date:
 
 
 def local_time(value: datetime) -> str:
-    return value.replace(tzinfo=UTC).astimezone(CAMPING_TIME_ZONE).strftime('%d/%m/%Y a las %H:%M')
+    return camping_datetime(value).strftime('%d/%m/%Y a las %H:%M')
 
 
 def occupies_unit():
@@ -50,13 +49,6 @@ def occupies_unit():
         PreReservation.status.in_(OCCUPIED_STATUSES),
         and_(PreReservation.status.in_(PENDING_STATUSES), PreReservation.expires_at > utc_now()),
     )
-
-
-def parse_calendar_date(value: str) -> date:
-    parsed = date.fromisoformat(value)
-    if parsed.isoformat() != value:
-        raise ValueError('Usá el formato AAAA-MM-DD.')
-    return parsed
 
 
 def validate_stay_dates(check_in: date, check_out: date) -> None:
@@ -312,5 +304,7 @@ def create_booking(*, service_id, check_in, check_out, guests, full_name, email,
         confirmed_by=operator if method else None, email_state='pending' if email else None,
     )
     db.session.add(reservation)
+    if source == 'web':
+        add_activity('PRE_RESERVATION_CREATE_WEB', f'{reservation.code} · Alojamiento #{service_id}')
     db.session.commit()
     return reservation, True

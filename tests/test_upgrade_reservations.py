@@ -87,7 +87,7 @@ def test_one_time_cleanup_keeps_other_data_and_restores_only_occupied_units(prev
     # Hay más reservas que cupos. Ninguna del sistema anterior debe bloquear la limpieza.
     book('pendiente', 'pending', 'confirmado', 'active', 'completado', 'expirado', 'archivado_admin')
     before = snapshot()
-    upgrade(*CLEAN)
+    upgrade(*CLEAN, 'a13c57be924d')
     assert query('SELECT version_num FROM alembic_version') == [('a13c57be924d',)]
     assert query('SELECT id FROM pre_reservations') == []
     assert snapshot() == before
@@ -99,6 +99,8 @@ def test_one_time_cleanup_keeps_other_data_and_restores_only_occupied_units(prev
     upgrade(*CLEAN)
     assert query('SELECT code,status FROM pre_reservations') == [('QA-0', 'confirmado')]
     assert query('SELECT available_units FROM camping_services WHERE id = 1') == [(3,)]
+    assert query('SELECT session_version FROM admin_users') == [(0,)]
+    assert query('SELECT details FROM activity_logs') == [('Registro anterior',)]
 
 
 def test_regular_upgrade_keeps_bookings(previous_site):

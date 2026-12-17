@@ -1,146 +1,107 @@
-{% extends "base.html" %}
-
-{% block title %}Auditoría Forense{% endblock %}
+{% extends 'base.html' %}
+{% from 'admin/_icons.html' import icon %}
+{% from 'admin/_date_fields.html' import date_field %}
+{% block title %}Registro de actividad{% endblock %}
 
 {% block content %}
-<div class="admin-page-header mb-6">
+  <div class="panel-heading">
     <div>
-        <h1 class="text-2xl font-bold text-red-800 flex items-center">
-            <svg class="w-8 h-8 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-            Registro de Auditoría (Forense)
-        </h1>
-        <p class="text-sm text-slate-500 italic">Historial completo de actividades, accesos y modificaciones para seguridad del sistema.</p>
+      <h1>Registro de actividad</h1>
+      <p>Accesos, reservas y cambios en el sitio. Fechas y horas de Uruguay.</p>
     </div>
-</div>
+    <a href="{{ url_for('admin.tools') }}" class="btn btn-ghost">{{ icon('left', 18) }} Más opciones</a>
+  </div>
 
-<!-- Filtros Avanzados -->
-<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 mb-8">
-    <form method="GET" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-        <div>
-            <label class="block mb-2 text-xs font-bold text-slate-500 uppercase tracking-wider">Acción</label>
-            <select name="action" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl focus:ring-red-500 focus:border-red-500 block w-full p-2.5">
-                <option value="">Todas las acciones</option>
-                {% for action in actions %}
-                <option value="{{ action }}" {% if action == current_action %}selected{% endif %}>{{ action }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div>
-            <label class="block mb-2 text-xs font-bold text-slate-500 uppercase tracking-wider">Usuario</label>
-            <select name="username" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl focus:ring-red-500 focus:border-red-500 block w-full p-2.5">
-                <option value="">Todos los usuarios</option>
-                {% for user in users %}
-                <option value="{{ user }}" {% if user == current_username %}selected{% endif %}>{{ user }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div>
-            <label class="block mb-2 text-xs font-bold text-slate-500 uppercase tracking-wider">Fecha</label>
-            <input type="date" name="date" value="{{ current_date or '' }}" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl focus:ring-red-500 focus:border-red-500 block w-full p-2.5">
-        </div>
-        <div class="flex gap-2">
-            <button type="submit" class="btn btn-error flex-1">Consultar</button>
-            <button type="button" onclick="exportData()" class="btn btn-success" title="Exportar CSV">
-                <svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                CSV
-            </button>
-            <a href="{{ url_for('admin.audit_logs') }}" class="btn btn-ghost">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-            </a>
-        </div>
-    </form>
-</div>
-
-<script>
-function exportData() {
-    const action = document.querySelector('select[name="action"]').value;
-    const username = document.querySelector('select[name="username"]').value;
-    const date = document.querySelector('input[name="date"]').value;
-    
-    let url = "{{ url_for('admin.export_audit_logs') }}?";
-    if (action) url += `action=${action}&`;
-    if (username) url += `username=${username}&`;
-    if (date) url += `date=${date}&`;
-    
-    window.location.href = url;
-}
-</script>
-
-<div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden admin-table-wrap">
-    <table class="admin-table w-full text-left">
-        <thead class="bg-slate-50 border-b border-slate-200">
-            <tr>
-                <th class="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Timestamp</th>
-                <th class="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Usuario</th>
-                <th class="px-6 py-4 text-xs font-bold text-slate-500 uppercase text-center">Acción / Tipo</th>
-                <th class="px-6 py-4 text-xs font-bold text-slate-500 uppercase">IP & Origen</th>
-                <th class="px-6 py-4 text-xs font-bold text-slate-500 uppercase text-right">Detalles</th>
-            </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-            {% for log in logs %}
-            <tr class="hover:bg-slate-50/80 transition-colors {% if 'FAIL' in log.action or 'UNAUTHORIZED' in log.action %}bg-red-50/30{% endif %}">
-                <td class="px-6 py-4 text-xs font-mono text-slate-500">
-                    {{ log.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}
-                </td>
-                <td class="px-6 py-4">
-                    <div class="flex items-center">
-                        <div class="h-8 w-8 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold text-xs mr-3">
-                            {{ log.username[0] | upper if log.username else '?' }}
-                        </div>
-                        <span class="text-sm font-semibold text-slate-700">{{ log.username or 'Anónimo' }}</span>
-                    </div>
-                </td>
-                <td class="px-6 py-4 text-center">
-                    {% set badge_class = 'bg-blue-100 text-blue-700' %}
-                    {% if 'FAIL' in log.action or 'UNAUTHORIZED' in log.action %}
-                        {% set badge_class = 'bg-red-100 text-red-700' %}
-                    {% elif 'SUCCESS' in log.action %}
-                        {% set badge_class = 'bg-green-100 text-green-700' %}
-                    {% elif 'UPDATE' in log.action or 'DELETE' in log.action %}
-                        {% set badge_class = 'bg-amber-100 text-amber-700' %}
-                    {% endif %}
-                    <span class="{{ badge_class }} px-3 py-1 rounded-full text-[10px] font-bold tracking-tighter uppercase border border-current opacity-80">
-                        {{ log.action }}
-                    </span>
-                </td>
-                <td class="px-6 py-4">
-                    <div class="text-xs font-mono text-blue-600">{{ log.ip_address }}</div>
-                    <div class="text-[10px] text-slate-400 truncate max-w-37.5" title="{{ log.user_agent }}">
-                        {{ log.user_agent }}
-                    </div>
-                </td>
-                <td class="px-6 py-4 text-right">
-                    <button onclick='alert(`Detalles del Log #{{log.id}}:\n\n{{ log.details | replace("\n", " ") | replace("\"", "\\\"") }}`)' class="btn btn-xs btn-circle btn-ghost text-slate-500 hover:text-slate-900">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    </button>
-                </td>
-            </tr>
+  <search aria-label="Filtrar el registro de actividad">
+    <form class="panel-form-card panel-form" method="get" action="{{ url_for('admin.audit_logs') }}">
+      {% if filter_error %}
+        <p class="panel-message" data-category="error" role="alert" tabindex="-1" autofocus>{{ filter_error }}</p>
+      {% endif %}
+      <div class="panel-form-grid">
+        {{ date_field('activity-from', 'date_from', 'Desde', filters.get('date_from', '')) }}
+        {{ date_field('activity-to', 'date_to', 'Hasta', filters.get('date_to', '')) }}
+        <div class="panel-field">
+          <label for="activity-action">Tipo de evento</label>
+          <select name="action" id="activity-action">
+            <option value="">Todos los tipos</option>
+            {% for action in actions %}
+              <option value="{{ action }}"{% if filters.get('action') == action %} selected{% endif %}>{{ action_label(action) }}</option>
             {% endfor %}
-        </tbody>
-    </table>
-</div>
-
-<!-- Paginación -->
-{% if pagination.pages > 1 %}
-<div class="mt-8 flex justify-center">
-    <nav class="flex items-center space-x-2">
-        {% if pagination.has_prev %}
-        <a href="{{ url_for('admin.audit_logs', page=pagination.prev_num, action=current_action, username=current_username, date=current_date) }}" class="btn btn-sm btn-outline">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-        </a>
-        {% endif %}
-        
-        <div class="bg-white border border-slate-200 rounded-xl px-4 py-2 text-sm font-bold text-slate-700">
-            Página {{ pagination.page }} de {{ pagination.pages }}
+          </select>
         </div>
+        <div class="panel-field">
+          <label for="activity-user">Usuario</label>
+          <select name="username" id="activity-user">
+            <option value="">Todos los usuarios</option>
+            {% for username in users %}
+              <option value="{{ username }}"{% if filters.get('username') == username %} selected{% endif %}>{{ username }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="panel-field panel-field-wide">
+          <label for="activity-search">Buscar por detalle, código o dirección IP</label>
+          <input id="activity-search" name="search" type="search" maxlength="120" value="{{ filters.get('search', '') }}">
+        </div>
+      </div>
+      <div class="panel-form-buttons">
+        <button type="submit" class="btn btn-primary">Aplicar filtros</button>
+        <button type="submit" class="btn btn-ghost" formaction="{{ url_for('admin.export_audit_logs') }}">Descargar CSV</button>
+        {% if filters %}<a href="{{ url_for('admin.audit_logs') }}" class="btn btn-ghost">Limpiar filtros</a>{% endif %}
+      </div>
+    </form>
+  </search>
 
-        {% if pagination.has_next %}
-        <a href="{{ url_for('admin.audit_logs', page=pagination.next_num, action=current_action, username=current_username, date=current_date) }}" class="btn btn-sm btn-outline">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-        </a>
+  {% if pagination and pagination.items %}
+    <div class="panel-data-region" tabindex="0" role="region" aria-labelledby="activity-caption">
+      <table class="panel-data-table">
+        <caption class="sr-only" id="activity-caption">{{ pagination.total }} eventos encontrados</caption>
+        <thead>
+          <tr>
+            <th scope="col">Fecha y hora</th>
+            <th scope="col">Usuario</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Detalle</th>
+            <th scope="col">Origen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in pagination.items %}
+          <tr>
+            <th scope="row">
+              {% if log.timestamp %}
+                {% set timestamp = local_datetime(log.timestamp) %}
+                <time datetime="{{ timestamp.isoformat() }}">{{ timestamp.strftime('%d/%m/%Y %H:%M:%S') }}</time>
+              {% else %}—{% endif %}
+            </th>
+            <td>{{ log.username or 'Anónimo' }}</td>
+            <td>{{ action_label(log.action) }}</td>
+            <td class="panel-event-details">{{ log.details or '—' }}</td>
+            <td>
+              {{ log.ip_address or '—' }}
+              {% if log.user_agent %}
+                <details class="panel-reservation-details">
+                  <summary>Agente de usuario {{ icon('chevron', 16) }}</summary>
+                  <p>{{ log.user_agent }}</p>
+                </details>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if pagination.pages > 1 %}
+      <nav class="panel-pagination" aria-label="Páginas del registro de actividad">
+        {% if pagination.has_prev %}
+          <a class="btn btn-sm btn-ghost" href="{{ url_for('admin.audit_logs', page=pagination.prev_num, **filters) }}">{{ icon('left', 16) }} Anterior</a>
         {% endif %}
-    </nav>
-</div>
-{% endif %}
+        <span>Página {{ pagination.page }} de {{ pagination.pages }}</span>
+        {% if pagination.has_next %}
+          <a class="btn btn-sm btn-ghost" href="{{ url_for('admin.audit_logs', page=pagination.next_num, **filters) }}">Siguiente {{ icon('right', 16) }}</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+  {% elif not filter_error %}
+    <div class="panel-empty"><p>No hay eventos que coincidan con la búsqueda.</p></div>
+  {% endif %}
 {% endblock %}

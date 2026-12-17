@@ -10,7 +10,7 @@ from app import create_app
 from app.config import Config
 from app.extensions import db, mail
 from app.models.camping import CampingService, PreReservation
-from app.models.user import AdminUser
+from app.models.user import ActivityLog, AdminUser
 from app.services import reservation_service as stays
 from app.services.email_service import ReservationConnection
 from app.services.minio_service import minio_service, prepare_photo
@@ -168,6 +168,9 @@ def test_email_failure_retry_and_repeated_post_do_not_reserve_twice(reception, m
     assert 'Correo sin enviar' in client.get(ADMIN).text
     assert client.post(WEB, json=data).json['code'] == response.json['code']
     assert PreReservation.query.count() == 1
+    public_event = ActivityLog.query.filter_by(action='PRE_RESERVATION_CREATE_WEB').one()
+    assert response.json['code'] in public_event.details
+    assert PAYLOAD['email'] not in public_event.details
     clock[0] += timedelta(hours=2)
     client.post(f'{ADMIN}/1/resend')
     item = PreReservation.query.one()

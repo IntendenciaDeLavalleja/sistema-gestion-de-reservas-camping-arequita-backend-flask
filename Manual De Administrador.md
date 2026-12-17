@@ -44,6 +44,12 @@ En **Alojamientos → Editar** podés cambiar el nombre, la descripción, el pre
 - Si querés dejar de ofrecer un alojamiento, desmarcá **Mostrar en el sitio web**. Se conserva el historial y se puede seguir atendiendo a quienes ya reservaron.
 - En **Más opciones** podés cambiar las fotos de portada, testimonios y comodidades, y leer sugerencias.
 
+## Cuentas y registro de actividad
+
+Un superadministrador puede abrir **Más opciones → Administración → Administradores** para dar de alta otras cuentas o editar su correo de acceso, rol, estado y contraseña. La cuenta inicia sesión con el código que recibe en su correo. Cambiar el acceso, el rol, el correo o la contraseña cierra las sesiones de esa cuenta.
+
+En **Registro de actividad** podés filtrar por rango de fechas, tipo de evento, usuario, detalles o dirección IP. Las fechas usan la hora de Uruguay. **Descargar CSV** incluye todos los eventos que coinciden con los filtros del formulario.
+
 ## Práctica antes de abrir al público
 
 En una copia de prueba, pedile a cada operador que tome una reserva telefónica, encuentre una vencida, confirme un comprobante y cancele otra con un motivo. Comprobá que pueda hacerlo sin ayuda y que sepa explicar la diferencia entre una pre-reserva y una reserva paga.

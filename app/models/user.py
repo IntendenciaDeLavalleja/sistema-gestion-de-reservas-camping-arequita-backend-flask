@@ -16,10 +16,28 @@ class AdminUser(UserMixin, db.Model):
     password_hash = db.Column(db.String(255))
     is_active = db.Column(db.Boolean, default=True)
     is_superuser = db.Column(db.Boolean, default=False)
+    session_version = db.Column(db.Integer, nullable=False, default=0, server_default='0')
     created_at = db.Column(db.DateTime, default=utc_now)
 
     # Relationship to 2FA codes
     two_factor_codes = db.relationship('TwoFactorCode', backref='user', lazy='dynamic')
+
+    def get_id(self):
+        return f'{self.id}:{self.session_version}'
+
+    @classmethod
+    def from_session_id(cls, session_id, *, lock=False):
+        account_id, separator, version = str(session_id).partition(':')
+        try:
+            account_id = int(account_id)
+            # Las sesiones anteriores a la migración contienen únicamente el ID.
+            version = int(version) if separator else 0
+        except ValueError:
+            return None
+        if not 1 <= account_id <= 2_147_483_647:
+            return None
+        user = db.session.get(cls, account_id, populate_existing=lock, with_for_update=lock)
+        return user if user and user.is_active and user.session_version == version else None
 
     def set_password(self, password):
         self.password_hash = ph.hash(password)
@@ -68,7 +86,7 @@ class ActivityLog(db.Model):
     
     ip_address = db.Column(db.String(45), nullable=True)
     user_agent = db.Column(db.Text, nullable=True)
-    timestamp = db.Column(db.DateTime, default=utc_now)
+    timestamp = db.Column(db.DateTime, default=utc_now, index=True)
 
     # Relationship to user
     owner = db.relationship('AdminUser', backref=db.backref('activity_logs', lazy='dynamic'))

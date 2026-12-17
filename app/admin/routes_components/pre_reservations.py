@@ -18,6 +18,7 @@ from app.services.reservation_service import (
     expire_if_due, local_time, lock_pre_reservation, parse_calendar_date, utc_now,
 )
 from app.utils.logging_helper import log_activity
+from app.utils.csv_export import csv_cell
 from .. import admin_bp
 
 LIST = 'admin.camping_pre_reservations'
@@ -210,12 +211,6 @@ def camping_pre_reservations():
     )
 
 
-def _csv_cell(value):
-    if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
-        return "'" + value
-    return value
-
-
 @admin_bp.get('/camping/pre-reservations/export')
 @login_required
 def export_camping_pre_reservations():
@@ -228,7 +223,7 @@ def export_camping_pre_reservations():
                      'Salida', 'Estado', 'Creación', 'Vencimiento', 'Pago', 'Confirmó', 'Confirmación',
                      'Canceló', 'Motivo', 'Cierre', 'Total estimado', 'Moneda'])
     for item in rows:
-        writer.writerow(map(_csv_cell, [
+        writer.writerow(map(csv_cell, [
             item.code, item.service.name_es, SOURCES.get(item.source, item.source), item.full_name, item.email,
             item.phone, item.guests, item.check_in, item.check_out, STATES.get(item.status, item.status),
             local_time(item.created_at) if item.created_at else '', local_time(item.expires_at),

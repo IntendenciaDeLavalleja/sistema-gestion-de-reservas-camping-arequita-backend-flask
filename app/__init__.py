@@ -161,5 +161,4 @@ def create_app(config_class=Config):
 def load_user(user_id):
     from .models import AdminUser
 
-    user = db.session.get(AdminUser, int(user_id))
-    return user if user and user.is_active else None
+    return AdminUser.from_session_id(user_id)

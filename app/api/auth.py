@@ -27,7 +27,7 @@ def api_login():
         # Step 1: Valid credentials, start 2FA
         # Note: For API, we can either use session or a temporary token.
         # For now, keeping session for consistency, but Electron can handle it.
-        session['api_2fa_user_id'] = user.id
+        session['api_2fa_user_id'] = user.get_id()
         
         # Generate 6-digit code
         code = ''.join([secrets.choice('0123456789') for _ in range(6)])
@@ -40,14 +40,14 @@ def api_login():
         # Send mail
         send_2fa_email(user.email, code)
         
-        log_activity("API_LOGIN_STEP1_SUCCESS", f"Credenciales API válidas. 2FA enviado a {user.email}", user)
+        log_activity("API_LOGIN_STEP1_SUCCESS", "Código 2FA solicitado desde la API.", user)
         return jsonify({
             "success": True, 
             "message": "Código 2FA enviado",
             "email_preview": f"{user.email[:3]}...{user.email[-4:]}"
         }), 200
         
-    log_activity("API_LOGIN_FAIL", f"Intento de login API fallido: {email}")
+    log_activity("API_LOGIN_FAIL", "Credenciales inválidas.", user)
     return jsonify({"success": False, "error": "Correo electrónico o contraseña inválidos"}), 401
 
 @api_bp.route('/auth/verify-2fa', methods=['POST'])
@@ -63,10 +63,10 @@ def api_verify_2fa():
     if not code:
         return jsonify({"error": "Código de verificación requerido"}), 400
         
-    user_id = session.get('api_2fa_user_id')
-    user = db.session.get(AdminUser, user_id)
+    challenge_id = session['api_2fa_user_id']
+    user = AdminUser.from_session_id(challenge_id, lock=True)
     
-    if not user or not user.is_active:
+    if not user:
         session.pop('api_2fa_user_id', None)
         return jsonify({"error": "Usuario no encontrado"}), 404
         
@@ -81,8 +81,9 @@ def api_verify_2fa():
         # Here we could return a JWT token for the Electron app
         # For now, we use Flask-Login session if the Electron app handles cookies
         from flask_login import login_user
-        login_user(user)
         session.pop('api_2fa_user_id', None)
+        if AdminUser.from_session_id(challenge_id) is None or not login_user(user):
+            return jsonify({"error": "Sesión expirada o inválida"}), 401
         
         log_activity("API_LOGIN_2FA_SUCCESS", "API 2FA Exitosa.", user)
         
@@ -96,5 +97,5 @@ def api_verify_2fa():
             }
         }), 200
     else:
-        log_activity("API_LOGIN_2FA_FAIL", f"Código API 2FA incorrecto para usuario ID: {user_id}", user)
+        log_activity("API_LOGIN_2FA_FAIL", "Código 2FA inválido o vencido.", user)
         return jsonify({"success": False, "error": "Código inválido o expirado"}), 400

@@ -16,6 +16,7 @@ from app.services.reservation_service import (
     get_camping_availability,
     parse_calendar_date,
 )
+from app.utils.logging_helper import add_activity
 
 api_bp = Blueprint('api', __name__)
 
@@ -241,6 +242,8 @@ def create_suggestion():
     )
 
     db.session.add(suggestion)
+    db.session.flush()
+    add_activity('SUGGESTION_CREATE', f'Sugerencia #{suggestion.id} recibida desde el sitio.')
     db.session.commit()
     return jsonify({'message': 'Sugerencia registrada'}), 201
 

@@ -3,6 +3,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .extensions import db
 from .models.camping import CampingService, PreReservation
+from .models.user import AdminUser
 
 health_bp = Blueprint('health', __name__)
 
@@ -22,6 +23,7 @@ def ready():
             PreReservation.quoted_rate, PreReservation.quoted_currency, PreReservation.confirmed_by,
             PreReservation.cancelled_by, PreReservation.expires_at,
         ).limit(1))
+        db.session.execute(db.select(AdminUser.session_version).limit(1))
     except SQLAlchemyError:
         db.session.rollback()
         return jsonify({'status': 'not_ready'}), 503

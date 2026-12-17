@@ -20,11 +20,25 @@
       </a>
     {% endfor %}
   </section>
+  {% if current_user.is_superuser %}
+  <section class="panel-admin-tools">
+    <div class="panel-section-heading"><h2>Administración</h2></div>
+    <div class="panel-tool-grid">
+      <a class="panel-tool-card" href="{{ url_for('admin.admin_accounts') }}">
+        <span class="panel-type-icon">{{ icon('people') }}</span>
+        <span><strong>Administradores</strong><small>Gestioná cuentas, roles y acceso al panel.</small></span>{{ icon('right', 19) }}
+      </a>
+      <a class="panel-tool-card" href="{{ url_for('admin.audit_logs') }}">
+        <span class="panel-type-icon">{{ icon('clock') }}</span>
+        <span><strong>Registro de actividad</strong><small>Consultá eventos y descargá el historial en CSV.</small></span>{{ icon('right', 19) }}
+      </a>
+    </div>
+  </section>
+  {% endif %}
   <details class="panel-disclosure panel-tool-settings">
     <summary>{{ icon('tools', 20) }} Herramientas avanzadas {{ icon('chevron', 19) }}</summary>
     <div class="panel-filters">
       <a href="{{ url_for('admin.camping_media_cleanup') }}">Archivos del sitio</a>
-      {% if current_user.is_superuser %}<a href="{{ url_for('admin.audit_logs') }}">Auditoría</a>{% endif %}
       <a href="{{ url_for('admin.localities') }}">Localidades</a>
       <a href="{{ url_for('admin.procedures') }}">Trámites</a>
       <a href="{{ url_for('admin.slots') }}">Turnos</a>

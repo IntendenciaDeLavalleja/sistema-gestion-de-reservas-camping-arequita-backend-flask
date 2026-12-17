@@ -34,7 +34,7 @@ def login():
     stored_captcha = session.get('captcha_result')
     if captcha_answer is None or str(captcha_answer) != str(stored_captcha):
         session.pop('captcha_result', None)
-        log_activity("ADMIN_LOGIN_CAPTCHA_FAIL", f"Captcha fallido para: {email}")
+        log_activity("ADMIN_LOGIN_CAPTCHA_FAIL", "Captcha incorrecto.")
         flash('Captcha incorrecto. Intenta de nuevo.', 'error')
         return _render_login()
 
@@ -42,16 +42,16 @@ def login():
 
     user = AdminUser.query.filter_by(email=email).first()
     if user and user.is_active and user.check_password(password):
-        session['2fa_user_id'] = user.id
+        session['2fa_user_id'] = user.get_id()
         code = ''.join([secrets.choice('0123456789') for _ in range(6)])
         tf_code = TwoFactorCode(user_id=user.id, code=code)
         db.session.add(tf_code)
         db.session.commit()
         send_2fa_email(user.email, code)
-        log_activity("ADMIN_LOGIN_STEP1_SUCCESS", f"Código 2FA enviado a {user.email}", user)
+        log_activity("ADMIN_LOGIN_STEP1_SUCCESS", "Código 2FA solicitado.", user)
         return redirect(url_for('admin.verify_2fa'))
     
-    log_activity("ADMIN_LOGIN_FAIL", f"Intento fallido: {email}")
+    log_activity("ADMIN_LOGIN_FAIL", "Credenciales inválidas.", user)
     flash('Usuario o contraseña incorrectos', 'error')
     return _render_login()
 
@@ -63,10 +63,10 @@ def verify_2fa():
         
     if request.method == 'POST':
         code = request.form.get('code')
-        user_id = session.get('2fa_user_id')
-        user = db.session.get(AdminUser, user_id)
+        challenge_id = session['2fa_user_id']
+        user = AdminUser.from_session_id(challenge_id, lock=True)
         
-        if not user or not user.is_active:
+        if not user:
             session.pop('2fa_user_id', None)
             return redirect(url_for('admin.login'))
             
@@ -76,12 +76,13 @@ def verify_2fa():
         if tf_code and tf_code.verify_code(code):
             tf_code.consumed_at = utc_now()
             db.session.commit()
-            login_user(user)
             session.pop('2fa_user_id', None)
+            if AdminUser.from_session_id(challenge_id) is None or not login_user(user):
+                return redirect(url_for('admin.login'))
             log_activity("ADMIN_LOGIN_2FA_SUCCESS", "Sesión iniciada.", user)
             return redirect(url_for('admin.dashboard'))
         else:
-            log_activity("ADMIN_LOGIN_2FA_FAIL", f"2FA incorrecto para usuario ID: {user_id}", user)
+            log_activity("ADMIN_LOGIN_2FA_FAIL", "Código 2FA inválido o vencido.", user)
             flash('Código inválido o expirado', 'error')
             
     return render_template('admin/2fa.html')
