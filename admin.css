@@ -197,7 +197,7 @@
 .panel-dialog:modal { overscroll-behavior: contain; }
 .panel-dialog::backdrop { background: rgb(15 30 23 / .57); overflow: hidden; overscroll-behavior: contain; }
 .panel-dialog-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: .75rem; }
-.panel-dialog-heading h2 { font-size: 1.32rem; font-weight: 800; letter-spacing: -.03em; }
+.panel-dialog-heading :is(h1, h2) { font-size: 1.32rem; font-weight: 800; letter-spacing: -.03em; }
 .panel-calendar-dialog { width: min(25rem, calc(100% - 1.25rem)); }
 .panel-calendar-navigation { display: flex; justify-content: space-between; align-items: center; gap: .45rem; margin-block: .45rem; }
 .panel-calendar-navigation strong { font-size: 1rem; text-transform: capitalize; }
@@ -299,6 +299,10 @@
 .panel-suggestion-message { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .panel-admin-tools { margin-block: 1.5rem; }
+.panel-account-actions { display: flex; gap: .5rem; }
+.panel-account-actions > .btn, .panel-accounts .panel-status { white-space: nowrap; }
+.panel-account-dialog { max-inline-size: 30rem; overflow-wrap: anywhere; }
+.panel-account-dialog .panel-form-buttons { justify-content: end; }
 .panel-field-error { margin-block-start: .35rem; color: #8c2a24; font-size: .85rem; }
 .panel-password-toggle { margin-block-start: .6rem; }
 .panel-password-toggle[hidden] { display: none; }
@@ -319,6 +323,23 @@
 .panel-data-table tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--panel-surface); }
 .panel-data-table time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .panel-event-details { min-inline-size: 12rem; white-space: pre-wrap; }
+
+.panel-accounts-region { container-type: inline-size; }
+@container (width < 48rem) {
+  .panel-accounts, .panel-accounts tbody, .panel-accounts tr { display: block; min-inline-size: 0; }
+  .panel-accounts thead { display: none; }
+  .panel-accounts tbody th { display: block; inset-block-start: 0; background: var(--panel-tint); }
+  .panel-accounts tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding-block: .4rem;
+    border: 0;
+  }
+  .panel-accounts td::before { content: attr(data-label); font-weight: 650; color: var(--panel-muted); }
+  .panel-accounts td:last-child { padding-block-end: .8rem; }
+}
 
 .admin-page-header, .admin-inline-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
 .admin-page-header { align-items: flex-start; justify-content: space-between; }

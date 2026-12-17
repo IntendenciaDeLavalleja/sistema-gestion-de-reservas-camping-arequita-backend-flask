@@ -2,6 +2,29 @@
 {% from 'admin/_icons.html' import icon %}
 {% block title %}Administradores{% endblock %}
 
+{% macro delete_account(account) %}
+  {% set dialog_id = 'delete-account-' ~ account.id %}
+  <button type="button" class="btn btn-sm btn-outline btn-error" aria-label="Eliminar a {{ account.username }}"
+          aria-haspopup="dialog" aria-controls="{{ dialog_id }}">Eliminar</button>
+  <dialog id="{{ dialog_id }}" class="panel-dialog panel-account-dialog"
+          aria-labelledby="{{ dialog_id }}-title" aria-describedby="{{ dialog_id }}-details">
+    <div class="panel-dialog-heading">
+      <h1 id="{{ dialog_id }}-title">¿Eliminar la cuenta de {{ account.username }}?</h1>
+    </div>
+    <p id="{{ dialog_id }}-details">
+      <strong>{{ account.email }}</strong><br>
+      La eliminación es permanente. Se cerrarán sus sesiones y se conservará su historial de actividad.
+    </p>
+    <form class="panel-form-buttons" method="post" aria-labelledby="{{ dialog_id }}-title"
+          action="{{ url_for('admin.delete_admin_account', account_id=account.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="username" value="{{ account.username }}">
+      <button type="submit" formmethod="dialog" class="btn btn-ghost" autofocus>Cancelar</button>
+      <button type="submit" name="confirm_account" value="{{ account.get_id() }}" class="btn btn-error">Eliminar cuenta</button>
+    </form>
+  </dialog>
+{% endmacro %}
+
 {% block content %}
   <div class="panel-heading">
     <h1>Administradores</h1>
@@ -11,8 +34,8 @@
     </div>
   </div>
 
-  <div class="panel-data-region" tabindex="0" role="region" aria-labelledby="accounts-caption">
-    <table class="panel-data-table">
+  <div class="panel-data-region panel-accounts-region" tabindex="0" role="region" aria-labelledby="accounts-caption">
+    <table class="panel-data-table panel-accounts">
       <caption class="sr-only" id="accounts-caption">Cuentas de administración</caption>
       <thead>
         <tr>
@@ -27,16 +50,19 @@
         {% for account in accounts %}
         <tr>
           <th scope="row">{{ account.username }}</th>
-          <td>{{ account.email }}</td>
-          <td>{{ roles['superadmin' if account.is_superuser else 'admin'] }}</td>
-          <td>
+          <td data-label="Correo">{{ account.email }}</td>
+          <td data-label="Rol">{{ roles['superadmin' if account.is_superuser else 'admin'] }}</td>
+          <td data-label="Acceso">
             <span class="panel-status" data-status="{{ 'activo' if account.is_active else 'archivado_admin' }}">
               {{ 'Activo' if account.is_active else 'Desactivado' }}
             </span>
           </td>
-          <td>
+          <td data-label="Cuenta">
             {% if account.id != current_user.id %}
-              <a href="{{ url_for('admin.edit_admin_account', account_id=account.id) }}" class="btn btn-ghost btn-sm" aria-label="Editar a {{ account.username }}">Editar</a>
+              <div class="panel-account-actions">
+                <a href="{{ url_for('admin.edit_admin_account', account_id=account.id) }}" class="btn btn-ghost btn-sm" aria-label="Editar a {{ account.username }}">Editar</a>
+                {{ delete_account(account) }}
+              </div>
             {% else %}
               <span class="panel-field-hint">Tu cuenta</span>
             {% endif %}
@@ -46,4 +72,13 @@
       </tbody>
     </table>
   </div>
+{% endblock %}
+
+{% block scripts %}
+  <script type="module">
+    for (const button of document.querySelectorAll('.panel-account-actions [aria-controls]')) {
+      const dialog = document.getElementById(button.getAttribute('aria-controls'));
+      button.addEventListener('click', () => dialog.showModal());
+    }
+  </script>
 {% endblock %}

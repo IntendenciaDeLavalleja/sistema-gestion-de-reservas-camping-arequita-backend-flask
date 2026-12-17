@@ -1,13 +1,14 @@
-from flask import abort, flash, redirect, render_template, request, url_for
+from flask import abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from flask_wtf import FlaskForm
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from wtforms import BooleanField, EmailField, PasswordField, RadioField, StringField
 from wtforms.fields.choices import SelectChoice
 from wtforms.validators import DataRequired, Email, EqualTo, Length, Optional
 
 from app.extensions import db
-from app.models.user import AdminUser, TwoFactorCode
+from app.models.user import ActivityLog, AdminUser, TwoFactorCode
 from app.utils.clock import utc_now
 from app.utils.logging_helper import add_activity
 
@@ -59,21 +60,39 @@ def admin_accounts():
     return render_template('admin/accounts.html', accounts=accounts, roles=ROLES)
 
 
-def _save_account(form, account_id):
+def _lock_accounts(account_id):
     actor_id, version = current_user.id, current_user.session_version
-    ids = sorted({actor_id, account_id} if account_id is not None else {actor_id})
-    locked = {
-        user_id: db.session.get(AdminUser, user_id, with_for_update=True, populate_existing=True)
-        for user_id in ids
-    }
-    actor = locked[actor_id]
-    # Las modificaciones concurrentes bloquean las mismas cuentas en orden de ID.
+    if account_id == actor_id:
+        abort(403)
+    # Bloquear en orden de ID evita que dos superadministradores se den de baja entre sí.
+    ids = [actor_id] if account_id is None else [actor_id, account_id]
+    statement = (
+        db.select(AdminUser).where(AdminUser.id.in_(ids)).order_by(AdminUser.id)
+        .with_for_update().execution_options(populate_existing=True)
+    )
+    try:
+        accounts = db.session.scalars(statement)
+    except OperationalError as exc:
+        # MariaDB ER_CHECKREAD: otra transacción cambió una fila desde el inicio de la solicitud.
+        # Solo se repite la lectura, antes de escribir, y se vuelven a validar ambas cuentas.
+        if getattr(exc.orig, 'errno', None) != 1020:
+            raise
+        db.session.rollback()
+        accounts = db.session.scalars(statement)
+    locked = {account.id: account for account in accounts}
+    actor = locked.get(actor_id)
     if not actor or not actor.is_active or not actor.is_superuser or actor.session_version != version:
         abort(403)
-    creating = account_id is None
-    account = AdminUser() if creating else locked[account_id]
-    if account is None:
+    if account_id is not None and account_id not in locked:
         abort(404)
+    return actor, locked.get(account_id)
+
+
+def _save_account(form, account_id):
+    actor, account = _lock_accounts(account_id)
+    creating = account is None
+    if creating:
+        account = AdminUser()
 
     role = form.role.data
     values = dict(
@@ -153,3 +172,38 @@ def edit_admin_account(account_id):
     if account_id == current_user.id:
         abort(403)
     return _account_form(db.get_or_404(AdminUser, account_id))
+
+
+@admin_bp.post('/administradores/<int:account_id>/eliminar')
+@superuser_required
+def delete_admin_account(account_id):
+    actor, account = _lock_accounts(account_id)
+    username = account.username
+    if request.form.get('confirm_account') != account.get_id() or request.form.get('username') != username:
+        flash('Revisá los datos actuales de la cuenta y confirmá la eliminación de nuevo.', 'error')
+        return redirect(url_for('admin.admin_accounts'))
+
+    role = ROLES['superadmin' if account.is_superuser else 'admin']
+    details = f'Cuenta #{account_id} ({username}) · {role}'
+    try:
+        db.session.execute(db.delete(TwoFactorCode).where(TwoFactorCode.user_id == account_id))
+        db.session.execute(
+            db.update(ActivityLog).where(ActivityLog.user_id == account_id)
+            .values(user_id=None, username=db.func.coalesce(ActivityLog.username, username))
+        )
+        # El historial de correos existe en las bases migradas, pero no en las creadas con create_all.
+        if inspect(db.session.connection()).has_table('sent_emails_log'):
+            db.session.execute(
+                text('UPDATE sent_emails_log SET sent_by_id = NULL WHERE sent_by_id = :account_id'),
+                {'account_id': account_id},
+            )
+        db.session.execute(db.delete(AdminUser).where(AdminUser.id == account_id))
+        add_activity('ADMIN_ACCOUNT_DELETE', details, actor)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception('No se pudo eliminar la cuenta de administración %s', account_id)
+        flash('No se pudo eliminar la cuenta. Volvé a intentarlo.', 'error')
+    else:
+        flash(f'Se eliminó la cuenta de {username}.', 'success')
+    return redirect(url_for('admin.admin_accounts'))

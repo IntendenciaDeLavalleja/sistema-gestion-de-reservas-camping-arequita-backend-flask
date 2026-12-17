@@ -14,6 +14,7 @@ from app.services.minio_service import minio_service
 
 ACCOUNTS = '/admin/administradores'
 CREATE = f'{ACCOUNTS}/nuevo'
+DELETE = f'{ACCOUNTS}/2/eliminar'
 AUDIT = '/admin/audit-logs'
 EXPORT = f'{AUDIT}/export'
 PASSWORD = 'contraseña inicial de prueba'
@@ -82,6 +83,11 @@ def test_account_and_audit_routes_require_superadministrator(panel):
         session['csrf_token'] = session_token
     assert receptionist.post(CREATE, data=account_data(token, role='superadmin')).status_code == 403
     assert receptionist.post(f'{ACCOUNTS}/2/editar', data=account_data(token, role='superadmin')).status_code == 403
+    data = dict(csrf_token=token, confirm_account='1:0', username='Encargada')
+    assert receptionist.post(f'{ACCOUNTS}/1/eliminar', data=data).status_code == 403
+    assert supervisor.post(f'{ACCOUNTS}/1/eliminar', data=data).status_code == 403
+    assert supervisor.get(DELETE).status_code == 405
+    assert supervisor.post(DELETE, data={'confirm_account': '2:0', 'username': 'Recepción'}).status_code == 400
     with panel.app_context():
         assert db.session.get(AdminUser, 2).is_superuser is False
         assert db.session.scalar(db.select(db.func.count(AdminUser.id))) == 2
@@ -143,6 +149,73 @@ def test_edit_role_and_access_revokes_existing_sessions_and_codes(panel):
         logs = db.session.scalars(db.select(ActivityLog).filter_by(action='ADMIN_ACCOUNT_UPDATE')).all()
         assert len(logs) == 2 and all(log.user_id == 1 for log in logs)
         assert all(PASSWORD not in log.details for log in logs)
+
+
+@pytest.mark.parametrize('is_superuser', (False, True))
+def test_delete_other_account_revokes_access_and_preserves_audit(panel, is_superuser):
+    with panel.app_context():
+        db.session.get(AdminUser, 2).is_superuser = is_superuser
+        db.session.add_all([
+            TwoFactorCode(user_id=2, code='123456'),
+            ActivityLog(user_id=2, username='Turno anterior', action='ADMIN_LOGIN_SUCCESS'),
+            ActivityLog(user_id=2, action='ADMIN_LOGOUT'),
+        ])
+        db.session.commit()
+    supervisor = signed_in(panel, 1)
+    receptionist = signed_in(panel, 2)
+    assert receptionist.get('/admin/opciones').status_code == 200
+    page = supervisor.get(ACCOUNTS)
+    assert DELETE in page.text and f'{ACCOUNTS}/1/eliminar' not in page.text
+    data = dict(csrf_token=csrf_token(page), confirm_account='2:0', username='Recepción')
+    assert supervisor.post(DELETE, data=data).location == ACCOUNTS
+    assert receptionist.get('/admin/opciones').status_code == 302
+    assert supervisor.post(DELETE, data=data).status_code == 404
+    with panel.app_context():
+        assert db.session.get(AdminUser, 2) is None
+        assert db.session.get(AdminUser, 1).is_superuser
+        assert db.session.scalar(db.select(TwoFactorCode).filter_by(user_id=2)) is None
+        history = db.session.scalars(db.select(ActivityLog).order_by(ActivityLog.id)).all()
+        assert [(log.user_id, log.username) for log in history[:2]] == [(None, 'Turno anterior'), (None, 'Recepción')]
+        deleted, = [log for log in history if log.action == 'ADMIN_ACCOUNT_DELETE']
+        assert deleted.user_id == 1 and '#2 (Recepción)' in deleted.details
+        assert ('Superadministrador' if is_superuser else 'Administrador') in deleted.details
+
+
+def test_delete_requires_current_confirmation_even_if_account_id_is_reused(panel):
+    supervisor = signed_in(panel, 1)
+    previous_session = signed_in(panel, 2)
+    token = csrf_token(supervisor.get(ACCOUNTS))
+    data = dict(csrf_token=token, confirm_account='2:0', username='Recepción')
+    for invalid in (dict(csrf_token=token), dict(data, username='Otra'), dict(data, confirm_account='2:1')):
+        assert supervisor.post(DELETE, data=invalid).location == ACCOUNTS
+    with panel.app_context():
+        assert db.session.get(AdminUser, 2) is not None
+        assert db.session.scalar(db.select(ActivityLog)) is None
+
+    assert supervisor.post(DELETE, data=data).location == ACCOUNTS
+    replacement = account_data(token, username='Recepción', email='recepcion@example.org')
+    assert supervisor.post(CREATE, data=replacement).location == ACCOUNTS
+    assert previous_session.get('/admin/opciones').status_code == 302
+    assert supervisor.post(DELETE, data=data).location == ACCOUNTS
+    with panel.app_context():
+        assert db.session.get(AdminUser, 2).session_version != 0
+
+
+def test_failed_deletion_rolls_back_account_codes_and_history(panel):
+    supervisor = signed_in(panel, 1)
+    with panel.app_context():
+        db.session.add_all([TwoFactorCode(user_id=2, code='123456'), ActivityLog(user_id=2, action='ADMIN_LOGOUT')])
+        db.session.execute(db.text("""
+            CREATE TRIGGER reject_delete_audit BEFORE INSERT ON activity_logs
+            WHEN NEW.action = 'ADMIN_ACCOUNT_DELETE' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END
+        """))
+        db.session.commit()
+    data = dict(csrf_token=csrf_token(supervisor.get(ACCOUNTS)), confirm_account='2:0', username='Recepción')
+    response = supervisor.post(DELETE, data=data, follow_redirects=True)
+    assert 'No se pudo eliminar la cuenta' in response.text
+    with panel.app_context():
+        assert db.session.get(AdminUser, 2).two_factor_codes.count() == 1
+        assert db.session.scalars(db.select(ActivityLog)).one().user_id == 2
 
 
 def test_audit_date_actor_type_search_and_csv_share_filters(panel):

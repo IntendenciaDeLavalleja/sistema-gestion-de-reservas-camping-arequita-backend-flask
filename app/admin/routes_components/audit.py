@@ -17,6 +17,7 @@ from ..access import superuser_required
 ACTION_LABELS = {
     'ADMIN_ACCOUNT_CREATE': 'Alta de administrador',
     'ADMIN_ACCOUNT_UPDATE': 'Edición de administrador',
+    'ADMIN_ACCOUNT_DELETE': 'Eliminación de administrador',
     'ADMIN_LOGIN_CAPTCHA_FAIL': 'Captcha incorrecto',
     'ADMIN_LOGIN_FAIL': 'Intento de acceso fallido',
     'ADMIN_LOGIN_STEP1_SUCCESS': 'Código del panel solicitado',

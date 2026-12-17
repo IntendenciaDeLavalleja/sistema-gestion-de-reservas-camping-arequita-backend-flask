@@ -1,3 +1,4 @@
+import secrets
 from datetime import timedelta
 from app.utils.clock import utc_now
 from flask_login import UserMixin
@@ -41,6 +42,9 @@ class AdminUser(UserMixin, db.Model):
 
     def set_password(self, password):
         self.password_hash = ph.hash(password)
+        if self.id is None:
+            # Evita que una cuenta nueva herede sesiones si la base reutiliza un ID eliminado.
+            self.session_version = secrets.randbelow(2**30) + 1
 
     def check_password(self, password):
         try:

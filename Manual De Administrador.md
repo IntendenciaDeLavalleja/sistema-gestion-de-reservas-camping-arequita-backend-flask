@@ -48,6 +48,8 @@ En **Alojamientos → Editar** podés cambiar el nombre, la descripción, el pre
 
 Un superadministrador puede abrir **Más opciones → Administración → Administradores** para dar de alta otras cuentas o editar su correo de acceso, rol, estado y contraseña. La cuenta inicia sesión con el código que recibe en su correo. Cambiar el acceso, el rol, el correo o la contraseña cierra las sesiones de esa cuenta.
 
+Para eliminar otra cuenta, elegí **Eliminar** junto a **Editar**, verificá el nombre y el correo y confirmá con **Eliminar cuenta**. La eliminación es permanente, cierra las sesiones y queda registrada en el historial de actividad.
+
 En **Registro de actividad** podés filtrar por rango de fechas, tipo de evento, usuario, detalles o dirección IP. Las fechas usan la hora de Uruguay. **Descargar CSV** incluye todos los eventos que coinciden con los filtros del formulario.
 
 ## Práctica antes de abrir al público
