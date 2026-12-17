@@ -15,25 +15,26 @@ def _is_api_request() -> bool:
 def register_error_handlers(app):
     @app.errorhandler(HTTPException)
     def handle_http_exception(error):
+        response = error.get_response()
         if _is_api_request():
-            return jsonify(
+            response.set_data(current_app.json.dumps(
                 {
                     "error": error.name,
                     "message": error.description,
                     "request_id": _request_id(),
                 }
-            ), error.code
+            ))
+            response.mimetype = 'application/json'
+            return response
 
-        return (
-            render_template(
-                "errors/http_error.html",
-                status_code=error.code,
-                title=error.name,
-                message=error.description,
-                request_id=_request_id(),
-            ),
-            error.code,
-        )
+        response.set_data(render_template(
+            "errors/http_error.html",
+            status_code=error.code,
+            title=error.name,
+            message=error.description,
+            request_id=_request_id(),
+        ))
+        return response
 
     @app.errorhandler(Exception)
     def handle_unexpected_exception(error):

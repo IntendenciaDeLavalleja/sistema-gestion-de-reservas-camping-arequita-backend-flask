@@ -1,28 +1,22 @@
-# Buzon Backend
+# Camping Arequita · Backend
 
 Backend modular con Flask, SQLAlchemy, blueprints, y validación estricta.
 
-## Estructura
-
-- `app/`
-  - `routes/`: Endpoints organizados por dominios (public, admin).
-  - `services/`: Lógica de negocio.
-  - `repositories/`: Capa de acceso a datos.
-  - `schemas/`: Serialización y validación con Marshmallow.
-  - `models/`: Modelos ORM SQLAlchemy.
-  - `utils/`: Utilidades generales.
+La [guía de recepción](Manual%20De%20Administrador.md) explica las tareas diarias.
 
 ## Setup
 
 ### 1. Crear entorno virtual (venv)
 
+La imagen de producción usa Python 3.13. Usá la misma versión para reproducir el entorno local.
+
 ```bash
 # Windows
-python -m venv venv
+py -3.13 -m venv venv
 .\venv\Scripts\activate
 
 # Linux/Mac
-python3 -m venv venv
+python3.13 -m venv venv
 source venv/bin/activate
 ```
 
@@ -30,6 +24,13 @@ source venv/bin/activate
 
 ```bash
 pip install -r requirements.txt
+```
+
+Para preparar el panel en desarrollo, ejecutá estos comandos desde la raíz del repositorio con Node.js 24 LTS. La imagen Docker genera estos archivos automáticamente.
+
+```bash
+npm ci
+npm run build
 ```
 
 ### 3. Configurar variables de entorno
@@ -59,20 +60,38 @@ Si usas password en Redis y no defines `REDIS_URL`, la app construye automática
 
 ### 4. Inicializar Base de Datos
 
-Asegurate de que MariaDB esté corriendo y la base de datos `buzon_db` (o la que hayas puesto en .env) exista.
+Asegurate de que MariaDB esté corriendo y la base de datos `camping_db` (o la que hayas puesto en .env) exista.
+
+Para una **base nueva** o una actualización que conserve el historial usá las migraciones incluidas. Si vas a retirar las reservas del sistema anterior, seguí directamente el apartado siguiente. La limpieza solo está disponible al aplicar la revisión `a13c57be924d` por primera vez.
 
 ```bash
-# Inicializar migraciones (solo la primera vez si no existe carpeta migrations)
-flask db init
-
-# Generar script de migración inicial
-flask db migrate -m "Initial migration"
-
-# Aplicar cambios a la DB
-flask db upgrade
+flask --app app:create_app db upgrade
+flask --app app:create_app db current
 ```
 
-Si actualizás desde una versión anterior, ejecutá siempre `flask db upgrade` antes de iniciar la app para evitar errores de columnas faltantes en `pre_reservations` (por ejemplo `archive_reason`, `checked_in_at`, `completed_at`).
+Si conservás el historial, las pendientes anteriores pasan a un máximo de 24 horas desde el alta. Revisá los vencimientos comunicados y las solicitudes superpuestas antes de migrar.
+
+#### Actualización de Arequita sin reservas anteriores
+
+**La operación elimina el historial completo del camping**, incluidas las reservas activas, futuras y confirmadas. No envía correos de cancelación ni procesa devoluciones. Las cuentas, la auditoría, las fotos, los servicios y los turnos municipales de `reservations` se mantienen. No hace falta modificar los archivos de entorno.
+
+1. Ensayá en una copia. Al hacer el cambio, detené todos los procesos que escriban en la base y verificá un respaldo restaurable. Confirmá la base de destino y la revisión de partida (`b7f7d9c2e41a` o `e24f865dbff3`). Revisá el alcance antes de continuar.
+
+   ```sql
+   SELECT DATABASE(), version_num FROM alembic_version;
+   SELECT status, COUNT(*) FROM pre_reservations GROUP BY status;
+   ```
+
+2. Desde la raíz del backend nuevo ejecutá la actualización una sola vez. Si usás una tarea Docker, el punto de entrada de la imagen inicia Gunicorn. Usá `flask` como punto de entrada de la tarea de migración.
+
+   ```bash
+   flask --app app:create_app db upgrade -x reservas_anteriores=eliminar
+   flask --app app:create_app db current
+   ```
+
+3. Antes de abrir, comprobá que la revisión sea `a13c57be924d`, que `SELECT COUNT(*) FROM pre_reservations;` devuelva cero y que `GET /ready` responda 200. Revisá los cupos. La revisión `e24f865dbff3` recupera primero las unidades descontadas por reservas confirmadas y activas. Las unidades fuera de servicio siguen deshabilitadas.
+
+Después de esta migración, reiniciar o repetir la actualización no borra reservas nuevas. Si hay un fallo, mantené la pausa y verificá la revisión, ya que MariaDB puede haber aplicado una parte. Para recuperar las reservas eliminadas, restaurá el respaldo antes de reabrir.
 
 ### 5. Correr en modo desarrollo
 Activar entorno:
@@ -93,7 +112,7 @@ El sistema está dividido en dos interfaces principales:
 1.  **Tablero Web (Admin Flask)**: 
     - URL: `/admin/`
     - Autenticación: `/admin/login` (Basada en Sesiones y Captcha).
-    - Uso: Gestión de trámites, locales y agenda desde el navegador.
+    - Permite administrar cupos, pagos, estadías, alojamientos y contenido.
 
 2.  **App de Escritorio (Electron)**:
     - Autenticación: `/api/auth/login` (Basada en JSON).
@@ -112,20 +131,10 @@ El sistema está dividido en dos interfaces principales:
     flask create-admin nombre-de-admin mail-de-admin contraseña-de-admin true/false-super-admin
     ```
 
-2.  **Inicializar Bucket MinIO**:
-    Verifica que la conexión a MinIO funcione y crea el bucket si no existe.
-    ```bash
-    flask init-bucket
-    ```
-
-3.  **Generar Secret Key**:
-    Genera un token seguro para pegar en tu `.env`.
-    ```bash
-    flask rotate-secret
-    ```
+2. **Archivar vencimientos** con `flask --app app:create_app archive-expired-pre-reservations`. La disponibilidad se actualiza incluso si no se ejecuta este comando.
 
 ## Testing
 
 ```bash
-pytest
+python -m pytest -q
 ```

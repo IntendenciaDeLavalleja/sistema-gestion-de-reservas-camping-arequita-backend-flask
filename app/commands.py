@@ -33,6 +33,6 @@ def init_db():
 @click.command('archive-expired-pre-reservations')
 @with_appcontext
 def archive_expired_pre_reservations_command():
-    """Archiva pre-reservas pendientes vencidas (>48h)."""
+    """Archiva pre-reservas vencidas y finaliza estadías pasadas."""
     total = archive_expired_pre_reservations()
     print(f"Pre-reservas archivadas: {total}")

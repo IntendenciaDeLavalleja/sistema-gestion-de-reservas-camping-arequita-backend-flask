@@ -1,145 +1,49 @@
-# 🌲 Manual de Administrador - Camping Arequita
+# Guía de recepción de Camping Arequita
 
-Este manual describe cómo operar el panel administrativo actualizado del Camping Arequita, incluyendo las nuevas funciones de alta manual de reservas/pre-reservas, trazabilidad por origen y mejoras de visualización.
+Cada persona entra con su propio correo, contraseña y código de verificación. El código llega por correo y dura 10 minutos. Cerrá la sesión al terminar tu turno.
 
----
+## Cuando alguien llama o se presenta
 
-## 🔐 1. Acceso y seguridad
+1. Abrí **Disponibilidad** y elegí la fecha de llegada. Cada fila muestra los lugares libres para esa noche. Si dice **Sin cupo**, probá con otra fecha u otro alojamiento.
+2. Tocá **Reservar** en el alojamiento elegido. Marcá **Teléfono** o **Ventanilla**.
+3. Revisá la salida y la cantidad de personas. El panel calcula si hay lugar para **todas las noches** y muestra el total estimado. Una reserva ocupa una unidad. Para dos cabañas se cargan dos reservas.
+4. Anotá nombre y teléfono. El correo es opcional en recepción. Si la persona lo proporciona, le llegará el detalle.
+5. Si todavía no pagó, dejá **Pendiente**. Si ya verificaste el pago, elegí cómo lo acreditó. Tocá **Guardar reserva** una sola vez.
+6. Leé a la persona su código, las fechas y, si falta el pago, la hora de vencimiento. Todas las horas corresponden a Uruguay.
 
-El panel utiliza autenticación con protección adicional:
+Una pre-reserva creada el martes a las 15:30 ocupa el cupo hasta el miércoles a las 15:30. Si no se confirmó el pago, el lugar vuelve a quedar libre y el registro pasa a **Vencidas**. No hay que sumar unidades a mano.
 
-1. Ingresar usuario y contraseña.
-2. Resolver captcha simple (suma).
-3. Ingresar código de verificación enviado por email (2FA).
+## Al recibir un pago
 
-Esto reduce el riesgo de acceso no autorizado incluso si la contraseña se ve comprometida.
+1. En **Disponibilidad → Por cobrar** aparecen primero los vencimientos más cercanos de todas las fechas. Revisá esta lista y la casilla de comprobantes durante el turno.
+2. Buscá por código y verificá el titular, las fechas, el alojamiento, el importe y la acreditación. Si el comprobante llegó por correo, verificá el pago antes de marcarlo. Recibir el mensaje por sí solo no confirma la reserva.
+3. Tocá **Confirmar pago**. Elegí **Comprobante por correo**, **Comprobante en ventanilla** o **Pago en el camping** y confirmá. Se registra quién lo verificó y cuándo.
+4. Si la reserva ya venció, consultá la disponibilidad de nuevo. Si el cliente ya pagó, avisá a la persona responsable antes de prometerle un lugar o pedirle que vuelva a pagar.
 
----
+Si aparece **Correo sin enviar**, abrí **Ver datos → Reenviar correo** o llamá al huésped. Reenviar el mensaje conserva el vencimiento original.
 
-## 🏠 2. Dashboard principal (actualizado)
+## Buscar antecedentes y cancelar
 
-El inicio del panel muestra indicadores operativos y dos tablas rápidas:
+- Entrá a **Reservas**, escribí un nombre, teléfono, correo o código y tocá **Buscar**. Elegí **Vencidas** para ver las que cayeron por falta de confirmación, o **Canceladas** para ver las bajas manuales.
+- **Ver datos → Ver historial** reúne coincidencias por teléfono o correo. Una familia puede compartir estos datos. Verificá la identidad antes de sacar conclusiones.
+- Para acotar los resultados, abrí **Fechas, alojamiento y origen**. Las fechas filtran el día de llegada. **Descargar CSV** incluye todos los resultados filtrados y contiene datos personales. Guardalo en un lugar de acceso restringido.
+- Para cancelar una reserva pendiente o confirmada, elegí **Ver datos → Cancelar reserva**, escribí el motivo y confirmá. El cupo se libera. Si estaba paga, la devolución se gestiona por separado. Avisá al cliente.
 
-- **Últimas 10 pre-reservas** (ordenadas por creación más reciente).
-- **Últimas 10 sugerencias** (ordenadas por creación más reciente).
+## Llegadas y salidas
 
-También mantiene contadores clave de servicios, testimonios, pendientes, huéspedes activos y sugerencias nuevas.
+Desde **Disponibilidad** elegí el día y entrá en **Llegadas** o **Salidas**. Usá **Registrar llegada** cuando la persona ingrese y **Registrar salida** cuando se retire. La noche correspondiente al día de salida ya queda disponible para otra persona.
 
----
+## Cambiar alojamiento, tarifas y fotos
 
-## ✨ 3. Comodidades
+En **Alojamientos → Editar** podés cambiar el nombre, la descripción, el precio por noche y las plazas.
 
-Permite crear/editar comodidades para asociarlas a servicios del camping.
+- **Personas por unidad** indica cuántos huéspedes caben en una cabaña o parcela.
+- **Cantidad de unidades** es la cantidad física de cabañas o parcelas de ese tipo.
+- **Unidades habilitadas** puede quedar vacío para ofrecerlas todas. Si tenés 8 cabañas y 2 en reparación, poné 6. El sistema descuenta las reservas automáticamente.
+- En **Fotos y comodidades**, elegí hasta tres fotos JPG, PNG o WebP de hasta 12 MB cada una. Tocá **Guardar cambios**. Para reemplazar una galería llena, primero quitá una de las fotos.
+- Si querés dejar de ofrecer un alojamiento, desmarcá **Mostrar en el sitio web**. Se conserva el historial y se puede seguir atendiendo a quienes ya reservaron.
+- En **Más opciones** podés cambiar las fotos de portada, testimonios y comodidades, y leer sugerencias.
 
-- Cargar nombres en ES/EN/PT.
-- Seleccionar icono.
-- Guardar para uso inmediato en la edición de cabañas/parcelas.
+## Práctica antes de abrir al público
 
----
-
-## 📦 4. Servicios del camping
-
-Gestión de cabañas, parcelas y motorhome:
-
-- Definir slug, precios, capacidad y unidades.
-- Asociar comodidades.
-- Cargar imágenes (WEBP) según límites definidos por sistema.
-- Mantener disponibilidad real para que reservas confirmadas descuenten unidades correctamente.
-
----
-
-## 📅 5. Pre-reservas (Camping) - nuevas funciones
-
-### 5.1 Alta manual desde administración
-
-En **Pre-reservas** ahora existe el bloque **"Crear registro manual"** para cargar una pre-reserva o reserva confirmada directamente desde el panel.
-
-Campos principales:
-
-- Servicio
-- Nombre, email, teléfono
-- Huéspedes
-- Check-in / Check-out
-- Idioma
-- Estado inicial (pendiente o confirmado)
-- Notas
-
-Reglas de validación:
-
-- Fechas válidas y salida posterior al ingreso.
-- Cantidad de huéspedes dentro de capacidad del servicio.
-- Si se crea como confirmada, debe existir disponibilidad.
-
-### 5.2 Origen del registro (trazabilidad)
-
-Cada pre-reserva muestra **Origen**:
-
-- **Web**: creada por formulario público.
-- **Admin**: creada manualmente por funcionario.
-
-Esta información también se exporta en CSV.
-
-### 5.3 Ciclo de estados
-
-Estados operativos:
-
-- Pendiente
-- Confirmado
-- Activo (check-in)
-- Completado
-- Expirado
-- Archivado por admin (con motivo)
-
-El sistema mantiene archivado automático de vencidas y auditoría de acciones administrativas.
-
-### 5.4 Listado y paginación
-
-El listado de Pre-reservas ahora muestra:
-
-- **10 registros por página**
-- Navegación por páginas manteniendo filtros
-
-Filtros disponibles:
-
-- Estado
-- Rango de fecha (check-in)
-
----
-
-## 🗓️ 6. Reservas de agenda - nuevas funciones
-
-En **Reservas** se incorporó **"Crear reserva manual"** desde administración:
-
-- Selección de turno disponible.
-- Carga de CI, nombre, apellido y email.
-- Estado inicial (pendiente/confirmada).
-
-Cada reserva registra su **origen (Web/Admin)** y se refleja en listado y exportación.
-
----
-
-## 💬 7. Sugerencias y testimonios
-
-- **Sugerencias:** revisar, cambiar estado y mantener orden operativo.
-- **Testimonios:** publicar/ocultar y editar contenido según políticas del camping.
-
----
-
-## 🧰 8. Herramientas adicionales
-
-- **Portadas Hero:** gestión de banners principales.
-- **Limpieza de media (MinIO):** limpieza de archivos huérfanos.
-- **Auditoría:** trazabilidad de acciones administrativas.
-
----
-
-## ✅ 9. Buenas prácticas operativas
-
-- Confirmar disponibilidad antes de altas manuales confirmadas.
-- Registrar motivos al archivar/cancelar para mantener histórico claro.
-- Usar filtros y paginación para revisar volumen de pre-reservas.
-- Cerrar sesión al terminar.
-
----
-
-*Manual actualizado el 17 de febrero de 2026 para la Administración del Camping Arequita.*
+En una copia de prueba, pedile a cada operador que tome una reserva telefónica, encuentre una vencida, confirme un comprobante y cancele otra con un motivo. Comprobá que pueda hacerlo sin ayuda y que sepa explicar la diferencia entre una pre-reserva y una reserva paga.

@@ -72,12 +72,12 @@ def init_redis(app) -> bool:
         )
         client.ping()
         app.config['REDIS_AVAILABLE'] = True
-        app.logger.info(f"Redis disponible en: {redis_url}")
+        app.logger.info("Redis disponible")
         return True
     except Exception as exc:
         app.config['REDIS_AVAILABLE'] = False
         app.logger.warning(
-            f"Redis no disponible ({redis_url}): {exc}. "
+            f"Redis no disponible ({type(exc).__name__}). "
             "La app continúa sin Redis."
         )
         return False

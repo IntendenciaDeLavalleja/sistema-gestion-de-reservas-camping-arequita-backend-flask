@@ -1,257 +1,338 @@
-from flask import render_template, request, redirect, url_for, flash, make_response
-from flask_login import login_required
-from app.extensions import db
-from app.models.camping import PreReservation, CampingService
-from app.utils.logging_helper import log_activity
-from app.services.reservation_service import archive_expired_pre_reservations, confirm_pre_reservation
-from sqlalchemy.orm import joinedload
-from .. import admin_bp
-from datetime import datetime, timedelta
-import io
 import csv
+import io
+import re
 import uuid
-import random
-import string
+from datetime import timedelta
+
+from flask import abort, current_app, flash, make_response, redirect, render_template, request, session, url_for
+from flask_login import current_user, login_required
+from sqlalchemy import func, or_
+from sqlalchemy.orm import joinedload
+
+from app.extensions import db
+from app.models.camping import CampingService, PreReservation
+from app.services.email_service import send_camping_pre_reservation_email
+from app.services.reservation_service import (
+    ACTIVE_STATUSES, CONFIRMED_STATUSES, PAYMENT_METHODS, PENDING_STATUSES, StayUnavailable,
+    archive_expired_pre_reservations, camping_today, confirm_pre_reservation, create_booking,
+    expire_if_due, local_time, lock_pre_reservation, parse_calendar_date, utc_now,
+)
+from app.utils.logging_helper import log_activity
+from .. import admin_bp
+
+LIST = 'admin.camping_pre_reservations'
+SOURCES = {'web': 'Web', 'telefono': 'Teléfono', 'ventanilla': 'Ventanilla', 'admin': 'Panel anterior'}
+STATES = {'pendiente': 'Por cobrar', 'confirmado': 'Confirmada', 'activo': 'En el camping',
+          'completado': 'Finalizada', 'expirado': 'Vencida', 'archivado_admin': 'Cancelada'}
 
 
-def _generate_pre_reservation_code() -> str:
-    while True:
-        letters = ''.join(random.choice(string.ascii_uppercase) for _ in range(3))
-        numbers = ''.join(random.choice(string.digits) for _ in range(4))
-        code = f'ARQ-{letters}-{numbers}'
-        if not PreReservation.query.filter_by(code=code).first():
-            return code
+def _date(key):
+    try:
+        return parse_calendar_date(request.args.get(key, '')).isoformat()
+    except ValueError:
+        return ''
+
+
+def _filters():
+    filters = {key: _date(key) for key in ('start_date', 'end_date', 'departure_date')}
+    for key, options in [('status', STATES), ('source', SOURCES)]:
+        if request.args.get(key) in options:
+            filters[key] = request.args[key]
+    for key in ('contact', 'accommodation'):
+        if request.args.get(key, type=int):
+            filters[key] = request.args.get(key, type=int)
+    if request.args.get('search'):
+        filters['search'] = request.args['search']
+    return {key: value for key, value in filters.items() if value}
+
+
+def _phone_digits():
+    result = PreReservation.phone
+    for char in ' ()+.-':
+        result = func.replace(result, char, '')
+    return result
+
+
+def _phone_key(phone):
+    digits = re.sub(r'[^0-9]', '', phone)
+    if digits.startswith('00598'):
+        digits = digits[5:]
+    elif digits.startswith('598') and len(digits) >= 11:
+        digits = digits[3:]
+    return digits.lstrip('0') if len(digits) >= 8 else digits
+
+
+def _contact_match(booking):
+    conditions = [PreReservation.id == booking.id]
+    if booking.email:
+        conditions.append(func.lower(PreReservation.email) == booking.email.lower())
+    number = _phone_key(booking.phone)
+    if len(number) >= 6:
+        numbers = [number, '0' + number, '598' + number, '00598' + number]
+        conditions.append(_phone_digits().in_(numbers))
+    return or_(*conditions)
+
+
+def _history(filters):
+    query = PreReservation.query.options(joinedload(PreReservation.service))
+    if 'status' in filters:
+        query = query.filter_by(status=filters['status'])
+    if 'source' in filters:
+        query = query.filter_by(source=filters['source'])
+    if 'accommodation' in filters:
+        query = query.filter_by(service_id=filters['accommodation'])
+    if 'start_date' in filters:
+        query = query.filter(PreReservation.check_in >= parse_calendar_date(filters['start_date']))
+    if 'end_date' in filters:
+        query = query.filter(PreReservation.check_in <= parse_calendar_date(filters['end_date']))
+    if 'departure_date' in filters:
+        query = query.filter(PreReservation.check_out == parse_calendar_date(filters['departure_date']))
+    if 'contact' in filters:
+        query = query.filter(_contact_match(db.get_or_404(PreReservation, filters['contact'])))
+    if 'search' in filters:
+        if filters['search'] != session.get('search_key'):
+            # Una búsqueda vieja nunca debe descargar por accidente el historial completo.
+            return query.filter(False)
+        term = session['reservation_search']
+        conditions = [
+            field.icontains(term, autoescape=True)
+            for field in (PreReservation.full_name, PreReservation.email, PreReservation.code)
+        ]
+        if re.fullmatch(r'[0-9+(). -]+', term) and (digits := _phone_key(term)):
+            conditions.append(_phone_digits().contains(digits))
+        query = query.filter(or_(*conditions))
+    return query
+
+
+def _prior_expirations(items):
+    if not items:
+        return {}
+    # Solo comparar datos de contacto, nunca atribuir antecedentes por el nombre.
+    rows = db.session.execute(db.select(PreReservation.id, PreReservation.email, PreReservation.phone)
+        .where(PreReservation.status == 'expirado', or_(*(_contact_match(item) for item in items))))
+    expired = [(row.id, row.email.lower(), _phone_key(row.phone)) for row in rows]
+    return {item.id: sum(
+        1 for rid, email, phone in expired
+        if rid != item.id and ((email and email == item.email.lower()) or
+                               (len(phone) >= 6 and phone == _phone_key(item.phone)))
+    ) for item in items}
+
+
+@admin_bp.post('/camping/pre-reservations/search')
+@login_required
+def search_pre_reservations():
+    # El término puede contener datos personales. Mantenerlo fuera de la URL y los logs.
+    filters = _filters()
+    filters.pop('search', None)
+    term = request.form.get('q', '').strip()[:140]
+    if term:
+        session['reservation_search'] = term
+        session['search_key'] = filters['search'] = uuid.uuid4().hex
+    else:
+        session.pop('reservation_search', None)
+        session.pop('search_key', None)
+    return redirect(url_for(LIST, **filters))
+
+
+def _notify(booking):
+    if booking.email and not send_camping_pre_reservation_email(booking):
+        flash('La reserva quedó guardada, pero falló el correo. Podés reenviarlo desde Ver datos.', 'error')
+
+
+def _create():
+    form = request.form
+    try:
+        status = form.get('status', 'confirmado' if form.get('payment_method') else 'pendiente')
+        source = form.get('source', 'telefono')
+        if status not in ('pendiente', 'confirmado') or source not in ('telefono', 'ventanilla'):
+            raise ValueError('Revisá el origen y el estado de la reserva.')
+        if not form.get('service_id', type=int) or not form.get('check_in') or not form.get('check_out'):
+            raise ValueError('Elegí el alojamiento y las dos fechas.')
+        booking, created = create_booking(
+            service_id=form.get('service_id', type=int), full_name=form.get('full_name', '').strip(),
+            email=form.get('email', '').strip().lower(), phone=form.get('phone', '').strip(),
+            guests=form.get('guests', type=int), check_in=parse_calendar_date(form['check_in']),
+            check_out=parse_calendar_date(form['check_out']), notes=form.get('notes', '').strip(),
+            lang=form['lang'] if form.get('lang') in ('es', 'en', 'pt') else 'es',
+            source=source, request_id=form.get('request_id'),
+            method=form.get('payment_method', '') if status == 'confirmado' else None,
+            operator=current_user.username,
+        )
+        if created:
+            log_activity('PRE_RESERVATION_CREATE_ADMIN', f'{booking.code} · {source} · {booking.payment_method or status}')
+            _notify(booking)
+        message = ('Pago confirmado.' if booking.confirmed_at else
+                   f'Cupo guardado hasta el {local_time(booking.expires_at)}. Confirmá el pago antes de esa hora.')
+        flash(f'{booking.code} · {message}', 'success')
+        return redirect(url_for(LIST))
+    except (LookupError, ValueError, StayUnavailable) as error:
+        db.session.rollback()
+        flash(str(error), 'error')
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Falló el alta de reserva')
+        flash('No se pudo completar la operación. Revisá el listado antes de volver a intentar.', 'error')
+    return None
+
 
 @admin_bp.route('/camping/pre-reservations', methods=['GET', 'POST'])
 @login_required
 def camping_pre_reservations():
     if request.method == 'POST':
-        try:
-            service_id = request.form.get('service_id', type=int)
-            full_name = (request.form.get('full_name') or '').strip()
-            email = (request.form.get('email') or '').strip().lower()
-            phone = (request.form.get('phone') or '').strip()
-            guests = request.form.get('guests', type=int)
-            check_in_str = (request.form.get('check_in') or '').strip()
-            check_out_str = (request.form.get('check_out') or '').strip()
-            notes = (request.form.get('notes') or '').strip()
-            lang = (request.form.get('lang') or 'es').strip().lower()
-            status = (request.form.get('status') or 'pendiente').strip().lower()
+        response = _create()
+        if response:
+            return response
 
-            if lang not in ('es', 'en', 'pt'):
-                lang = 'es'
-
-            if status not in ('pendiente', 'confirmado'):
-                status = 'pendiente'
-
-            if not (service_id and full_name and email and phone and guests and check_in_str and check_out_str):
-                flash('Completa todos los campos obligatorios para crear la pre-reserva.', 'error')
-                return redirect(url_for('admin.camping_pre_reservations'))
-
-            service = CampingService.query.filter_by(id=service_id, is_active=True).first()
-            if not service:
-                flash('Servicio no válido o inactivo.', 'error')
-                return redirect(url_for('admin.camping_pre_reservations'))
-
-            check_in = datetime.strptime(check_in_str, '%Y-%m-%d').date()
-            check_out = datetime.strptime(check_out_str, '%Y-%m-%d').date()
-
-            if check_in >= check_out:
-                flash('La fecha de salida debe ser posterior a la de ingreso.', 'error')
-                return redirect(url_for('admin.camping_pre_reservations'))
-
-            if guests < 1 or guests > service.capacity:
-                flash(f'La cantidad de huéspedes debe estar entre 1 y {service.capacity}.', 'error')
-                return redirect(url_for('admin.camping_pre_reservations'))
-
-            if status == 'confirmado' and service.available_units <= 0:
-                flash('No hay disponibilidad para crear una reserva confirmada.', 'error')
-                return redirect(url_for('admin.camping_pre_reservations'))
-
-            now = datetime.utcnow()
-            reservation = PreReservation(
-                code=_generate_pre_reservation_code(),
-                service_id=service.id,
-                full_name=full_name,
-                email=email,
-                phone=phone,
-                guests=guests,
-                check_in=check_in,
-                check_out=check_out,
-                notes=notes,
-                lang=lang,
-                status=status,
-                source='admin',
-                confirmation_token=str(uuid.uuid4()),
-                expires_at=now + timedelta(hours=48),
-                confirmed_at=now if status == 'confirmado' else None,
-            )
-
-            if status == 'confirmado':
-                service.available_units = max(0, service.available_units - 1)
-
-            db.session.add(reservation)
-            db.session.commit()
-
-            log_activity(
-                'PRE_RESERVATION_CREATE_ADMIN',
-                f'Pre-reserva creada manualmente ({status}) - Código: {reservation.code}'
-            )
-            flash(f'Pre-reserva creada correctamente ({reservation.code}).', 'success')
-        except ValueError:
-            flash('Formato de fechas inválido.', 'error')
-        except Exception as exc:
-            db.session.rollback()
-            flash(f'No se pudo crear la pre-reserva: {str(exc)}', 'error')
-
-        return redirect(url_for('admin.camping_pre_reservations'))
-
-    archived = archive_expired_pre_reservations()
-    if archived > 0:
-        flash(f'Se archivaron {archived} pre-reservas vencidas automáticamente', 'info')
-
-    status = request.args.get('status')
-    start_date = request.args.get('start_date')
-    end_date = request.args.get('end_date')
-    page = request.args.get('page', 1, type=int)
-
-    query = PreReservation.query.options(joinedload(PreReservation.service))
-    if status:
-        query = query.filter_by(status=status)
-    
-    if start_date:
-        query = query.filter(PreReservation.check_in >= start_date)
-    if end_date:
-        query = query.filter(PreReservation.check_in <= end_date)
-
-    pagination = query.order_by(PreReservation.created_at.desc()).paginate(page=page, per_page=10)
-    reservations_list = pagination.items
-    
-    services = CampingService.query.filter_by(is_active=True).order_by(CampingService.name_es.asc()).all()
-
-    return render_template('admin/camping_pre_reservations.html', 
-                           reservations=reservations_list, 
-                           pagination=pagination,
-                           status=status,
-                           start_date=start_date,
-                           end_date=end_date,
-                           services=services)
+    archive_expired_pre_reservations()
+    filters = _filters()
+    query = _history(filters)
+    if 'search' in filters and filters['search'] != session.get('search_key'):
+        flash('Esta búsqueda cambió en otra pestaña. Volvé a ingresar el nombre, teléfono, correo o código.', 'info')
+    if filters.get('status') == 'pendiente':
+        query = query.order_by(PreReservation.expires_at)
+    pagination = query.order_by(PreReservation.created_at.desc(), PreReservation.id.desc()).paginate(
+        page=max(1, request.args.get('page', 1, type=int)), per_page=10, error_out=False)
+    services = CampingService.query.order_by(CampingService.name_es).all()
+    check_in = request.form.get('check_in') or _date('check_in')
+    try:
+        check_out = (parse_calendar_date(check_in) + timedelta(days=1)).isoformat()
+    except (ValueError, OverflowError):
+        check_in = check_out = ''
+    return render_template(
+        'admin/camping_pre_reservations.html', reservations=pagination.items, pagination=pagination,
+        filters=filters, term=session.get('reservation_search', '') if filters.get('search') == session.get('search_key') else '',
+        states=STATES, sources=SOURCES, methods=PAYMENT_METHODS, local_time=local_time, today=camping_today(),
+        expirations=_prior_expirations(pagination.items), all_services=services,
+        services=[s for s in services if s.is_active], new=request.method == 'POST' or request.args.get('new') == '1',
+        request_id=request.form.get('request_id') or str(uuid.uuid4()),
+        initial_service_id=request.form.get('service_id', type=int) or request.args.get('service_id', type=int),
+        initial_check_in=check_in, initial_check_out=request.form.get('check_out') or check_out,
+    )
 
 
-@admin_bp.route('/camping/pre-reservations/export', methods=['GET'])
+def _csv_cell(value):
+    if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
+        return "'" + value
+    return value
+
+
+@admin_bp.get('/camping/pre-reservations/export')
 @login_required
 def export_camping_pre_reservations():
-    status = request.args.get('status')
-    start_date = request.args.get('start_date')
-    end_date = request.args.get('end_date')
-
-    query = PreReservation.query.options(joinedload(PreReservation.service))
-    if status:
-        query = query.filter_by(status=status)
-    
-    if start_date:
-        query = query.filter(PreReservation.check_in >= start_date)
-    if end_date:
-        query = query.filter(PreReservation.check_in <= end_date)
-
-    reservations_list = query.order_by(PreReservation.created_at.desc()).all()
-
+    archive_expired_pre_reservations()
+    rows = _history(_filters()).order_by(PreReservation.created_at.desc(), PreReservation.id.desc())
     output = io.StringIO()
-    writer = csv.writer(output, delimiter=',', quotechar='"', quoting=csv.QUOTE_MINIMAL)
-    
     output.write('\ufeff')
-    writer.writerow(['Código', 'Servicio', 'Origen', 'Cliente', 'Email', 'Teléfono', 'Huéspedes', 'Check-in', 'Check-out', 'Estado', 'Creado'])
-    
-    for res in reservations_list:
-        writer.writerow([
-            res.code,
-            res.service.name_es if res.service else 'N/A',
-            res.source,
-            res.full_name,
-            res.email,
-            res.phone,
-            res.guests,
-            res.check_in.strftime('%Y-%m-%d') if res.check_in else '',
-            res.check_out.strftime('%Y-%m-%d') if res.check_out else '',
-            res.status,
-            res.created_at.strftime('%Y-%m-%d %H:%M:%S') if res.created_at else ''
-        ])
-
+    writer = csv.writer(output)
+    writer.writerow(['Código', 'Alojamiento', 'Origen', 'Cliente', 'Correo', 'Teléfono', 'Personas', 'Llegada',
+                     'Salida', 'Estado', 'Creación', 'Vencimiento', 'Pago', 'Confirmó', 'Confirmación',
+                     'Canceló', 'Motivo', 'Cierre', 'Total estimado', 'Moneda'])
+    for item in rows:
+        writer.writerow(map(_csv_cell, [
+            item.code, item.service.name_es, SOURCES.get(item.source, item.source), item.full_name, item.email,
+            item.phone, item.guests, item.check_in, item.check_out, STATES.get(item.status, item.status),
+            local_time(item.created_at) if item.created_at else '', local_time(item.expires_at),
+            PAYMENT_METHODS.get(item.payment_method, ''), item.confirmed_by,
+            local_time(item.confirmed_at) if item.confirmed_at else '', item.cancelled_by, item.archive_reason,
+            local_time(item.archived_at or item.completed_at) if item.archived_at or item.completed_at else '',
+            item.estimated_total, item.quoted_currency,
+        ]))
     response = make_response(output.getvalue())
-    response.headers["Content-Disposition"] = "attachment; filename=pre_reservas_camping.csv"
-    response.headers["Content-type"] = "text/csv; charset=utf-8"
+    response.headers['Content-Disposition'] = 'attachment; filename=pre_reservas_camping.csv'
+    response.headers['Content-Type'] = 'text/csv; charset=utf-8'
+    response.cache_control.no_store = True
     return response
 
 
-@admin_bp.route('/camping/pre-reservations/<int:reservation_id>/confirm', methods=['POST'])
+def _back():
+    return redirect(url_for(LIST, **_filters()))
+
+
+@admin_bp.post('/camping/pre-reservations/<int:reservation_id>/confirm')
 @login_required
 def confirm_camping_pre_reservation(reservation_id):
-    reservation = PreReservation.query.get_or_404(reservation_id)
-    ok, message = confirm_pre_reservation(reservation)
+    item = db.get_or_404(PreReservation, reservation_id)
+    method = request.form.get('payment_method', '')
+    try:
+        ok, message = confirm_pre_reservation(item, method, current_user.username)
+    except StayUnavailable as error:
+        ok, message = False, str(error)
     if ok:
-        flash('Pre-reserva confirmada y disponibilidad actualizada', 'success')
-        log_activity('PRE_RESERVATION_CONFIRM', f'Pre-reserva confirmada {reservation.code}')
+        log_activity('PRE_RESERVATION_CONFIRM', f'{item.code} · {PAYMENT_METHODS[method]}')
+        _notify(item)
+        flash(f'Pago registrado. Reserva {item.code} confirmada.', 'success')
     else:
         flash(message, 'error')
-    return redirect(url_for('admin.camping_pre_reservations'))
+    return _back()
 
 
-@admin_bp.route('/camping/pre-reservations/<int:reservation_id>/check-in', methods=['POST'])
+def _locked(reservation_id):
+    _, booking = lock_pre_reservation(db.get_or_404(PreReservation, reservation_id))
+    if booking is None:
+        abort(404)
+    expire_if_due(booking, utc_now())
+    return booking
+
+
+@admin_bp.post('/camping/pre-reservations/<int:reservation_id>/resend')
+@login_required
+def resend_pre_reservation(reservation_id):
+    item = _locked(reservation_id)
+    if not item.email or item.status not in PENDING_STATUSES + CONFIRMED_STATUSES:
+        flash('Esta reserva ya no permite reenviar el correo.', 'error')
+    elif send_camping_pre_reservation_email(item):
+        log_activity('PRE_RESERVATION_RESEND', item.code)
+        flash('Correo reenviado. El plazo original se mantiene.', 'success')
+    else:
+        flash('No se pudo enviar el correo. Contactá a la persona por teléfono.', 'error')
+    return _back()
+
+
+@admin_bp.post('/camping/pre-reservations/<int:reservation_id>/check-in')
 @login_required
 def check_in_reservation(reservation_id):
-    reservation = PreReservation.query.get_or_404(reservation_id)
-    if reservation.status != 'confirmado':
-        flash('Solo se puede dar ingreso a reservas confirmadas', 'error')
-        return redirect(url_for('admin.camping_pre_reservations'))
+    item = _locked(reservation_id)
+    if item.status not in CONFIRMED_STATUSES or not item.check_in <= camping_today() < item.check_out:
+        flash('Solo se puede registrar una llegada confirmada dentro de la estadía.', 'error')
+    else:
+        item.status = 'activo'
+        item.checked_in_at = utc_now()
+        db.session.commit()
+        log_activity('CHECK_IN', item.code)
+        flash(f'Llegada registrada para {item.full_name}.', 'success')
+    return _back()
 
-    reservation.status = 'activo'
-    reservation.checked_in_at = datetime.utcnow()
-    db.session.commit()
-    log_activity('CHECK_IN', f'Ingreso registrado: {reservation.code}')
-    flash('Ingreso registrado. Producto ahora "En Activo"', 'success')
-    return redirect(url_for('admin.camping_pre_reservations', status='activo'))
 
-
-@admin_bp.route('/camping/pre-reservations/<int:reservation_id>/archive', methods=['POST'])
+@admin_bp.post('/camping/pre-reservations/<int:reservation_id>/archive')
 @login_required
 def archive_camping_pre_reservation(reservation_id):
-    reservation = PreReservation.query.get_or_404(reservation_id)
-    reason = (request.form.get('reason') or '').strip()
-    
-    if not reason:
-        flash('Debes indicar un motivo para archivar la reserva', 'error')
-        return redirect(url_for('admin.camping_pre_reservations'))
-
-    if reservation.status in ['confirmado', 'activo']:
-        service = reservation.service
-        if service:
-            service.available_units = min(service.total_units, service.available_units + 1)
-
-    reservation.status = 'archivado_admin'
-    reservation.archive_reason = reason
-    reservation.archived_at = datetime.utcnow()
-    db.session.commit()
-    log_activity('PRE_RESERVATION_ARCHIVE', f'Reserva archivada por admin: {reservation.code} - Motivo: {reason}')
-    flash('Reserva archivada con motivo', 'success')
-    return redirect(url_for('admin.camping_pre_reservations'))
+    reason = request.form.get('reason', '').strip()
+    item = _locked(reservation_id)
+    if not 1 <= len(reason) <= 1000:
+        flash('Indicá un motivo de hasta 1000 caracteres para cancelar.', 'error')
+    elif item.status not in PENDING_STATUSES + CONFIRMED_STATUSES or request.form.get('expected_status', item.status) != item.status:
+        flash('El estado cambió. Revisá la reserva antes de cancelarla.', 'error')
+    else:
+        item.status = 'archivado_admin'
+        item.archive_reason = reason
+        item.cancelled_by = current_user.username
+        item.archived_at = utc_now()
+        db.session.commit()
+        log_activity('PRE_RESERVATION_ARCHIVE', f'{item.code} · {reason}')
+        flash(f'Reserva {item.code} cancelada. Cupo liberado.', 'success')
+    return _back()
 
 
-@admin_bp.route('/camping/pre-reservations/<int:reservation_id>/complete', methods=['POST'])
+@admin_bp.post('/camping/pre-reservations/<int:reservation_id>/complete')
 @login_required
 def complete_active_reservation(reservation_id):
-    reservation = PreReservation.query.get_or_404(reservation_id)
-    if reservation.status != 'activo':
-        flash('Solo se pueden finalizar estadías activas', 'error')
-        return redirect(url_for('admin.camping_pre_reservations'))
-
-    service = reservation.service
-    if service:
-        service.available_units = min(service.total_units, service.available_units + 1)
-    
-    reservation.status = 'completado'
-    reservation.completed_at = datetime.utcnow()
-    db.session.commit()
-    
-    log_activity('PRE_RESERVATION_COMPLETE', f'Estadía finalizada correctamente: {reservation.code}')
-    flash('Estadía finalizada y cupo devuelto al inventario', 'success')
-    return redirect(url_for('admin.camping_pre_reservations'))
+    item = _locked(reservation_id)
+    if item.status not in ACTIVE_STATUSES:
+        flash('Solo se pueden finalizar estadías activas.', 'error')
+    else:
+        item.status = 'completado'
+        item.completed_at = utc_now()
+        db.session.commit()
+        log_activity('PRE_RESERVATION_COMPLETE', item.code)
+        flash(f'Salida registrada para {item.full_name}.', 'success')
+    return _back()

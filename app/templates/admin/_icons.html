@@ -1,0 +1,26 @@
+{% macro icon(name, size=22) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {% if name == 'tree' %}<path d="M12 22v-5m-6-3 6-9 6 9M4 18l8-11 8 11H4z"/>
+  {% elif name == 'calendar' %}<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-13 5h2m4 0h2"/>
+  {% elif name == 'reservations' %}<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2m-6 5h6m-6 4h6m-6 4h3"/>
+  {% elif name == 'cabin' %}<path d="m3 10 9-7 9 7M5 9v11h14V9m-9 11v-7h4v7"/>
+  {% elif name == 'camping' %}<path d="m3 20 9-16 9 16H3zm6 0 3-6 3 6"/>
+  {% elif name == 'motorhome' %}<path d="M3 17v-7a3 3 0 0 1 3-3h8l4 3 3 1v6h-3m-8 0h4M7 7v6h10m-5-6v6"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/>
+  {% elif name == 'tools' %}<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+  {% elif name == 'logout' %}<path d="M10 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5m4 4 4 4-4 4m-6-4h10"/>
+  {% elif name == 'plus' %}<path d="M12 5v14M5 12h14"/>
+  {% elif name == 'left' %}<path d="m15 18-6-6 6-6"/>
+  {% elif name == 'right' %}<path d="m9 18 6-6-6-6"/>
+  {% elif name == 'chevron' %}<path d="m6 9 6 6 6-6"/>
+  {% elif name == 'close' %}<path d="m6 6 12 12M18 6 6 18"/>
+  {% elif name == 'person' %}<circle cx="12" cy="8" r="3"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/>
+  {% elif name == 'people' %}<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m1-15a3 3 0 0 1 0 6m2 3a4 4 0 0 1 3 4v2"/>
+  {% elif name == 'check' %}<path d="m5 12 4 4L19 6"/>
+  {% elif name == 'clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+  {% elif name == 'mail' %}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/>
+  {% elif name == 'star' %}<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/>
+  {% elif name == 'photo' %}<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 16-5-5L5 21"/>
+  {% elif name == 'pin' %}<path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>
+  {% endif %}
+</svg>
+{%- endmacro %}

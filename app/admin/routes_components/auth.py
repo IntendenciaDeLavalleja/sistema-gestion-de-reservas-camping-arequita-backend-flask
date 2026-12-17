@@ -5,9 +5,17 @@ from app.models.user import AdminUser, TwoFactorCode
 from app.services.email_service import send_2fa_email
 from app.utils.logging_helper import log_activity
 from .. import admin_bp
-from datetime import datetime
+from app.utils.clock import utc_now
 import secrets
 import random
+
+
+def _render_login():
+    first = random.randint(1, 10)
+    second = random.randint(1, 10)
+    session['captcha_result'] = first + second
+    return render_template('admin/login.html', captcha_question=f'¿Cuánto es {first} + {second}?')
+
 
 @admin_bp.route('/login', methods=['GET', 'POST'])
 @limiter.limit("5 per minute")
@@ -15,14 +23,7 @@ def login():
     if request.method == 'GET':
         if current_user.is_authenticated:
             return redirect(url_for('admin.dashboard'))
-        
-        # Generar captcha aritmético simple
-        num1 = random.randint(1, 10)
-        num2 = random.randint(1, 10)
-        session['captcha_result'] = num1 + num2
-        captcha_question = f"¿Cuánto es {num1} + {num2}?"
-        
-        return render_template('admin/login.html', captcha_question=captcha_question)
+        return _render_login()
 
     # Manejar POST
     email = request.form.get('email')
@@ -35,19 +36,12 @@ def login():
         session.pop('captcha_result', None)
         log_activity("ADMIN_LOGIN_CAPTCHA_FAIL", f"Captcha fallido para: {email}")
         flash('Captcha incorrecto. Intenta de nuevo.', 'error')
-        
-        # Generar nuevo captcha para el reintento
-        num1 = random.randint(1, 10)
-        num2 = random.randint(1, 10)
-        session['captcha_result'] = num1 + num2
-        captcha_question = f"¿Cuánto es {num1} + {num2}?"
-        
-        return render_template('admin/login.html', captcha_question=captcha_question)
+        return _render_login()
 
     session.pop('captcha_result', None)
 
     user = AdminUser.query.filter_by(email=email).first()
-    if user and user.check_password(password):
+    if user and user.is_active and user.check_password(password):
         session['2fa_user_id'] = user.id
         code = ''.join([secrets.choice('0123456789') for _ in range(6)])
         tf_code = TwoFactorCode(user_id=user.id, code=code)
@@ -59,14 +53,7 @@ def login():
     
     log_activity("ADMIN_LOGIN_FAIL", f"Intento fallido: {email}")
     flash('Usuario o contraseña incorrectos', 'error')
-    
-    # Generar nuevo captcha para el reintento
-    num1 = random.randint(1, 10)
-    num2 = random.randint(1, 10)
-    session['captcha_result'] = num1 + num2
-    captcha_question = f"¿Cuánto es {num1} + {num2}?"
-    
-    return render_template('admin/login.html', captcha_question=captcha_question)
+    return _render_login()
 
 @admin_bp.route('/verify-2fa', methods=['GET', 'POST'])
 @limiter.limit("5 per minute")
@@ -77,9 +64,9 @@ def verify_2fa():
     if request.method == 'POST':
         code = request.form.get('code')
         user_id = session.get('2fa_user_id')
-        user = AdminUser.query.get(user_id)
+        user = db.session.get(AdminUser, user_id)
         
-        if not user:
+        if not user or not user.is_active:
             session.pop('2fa_user_id', None)
             return redirect(url_for('admin.login'))
             
@@ -87,7 +74,7 @@ def verify_2fa():
             .order_by(TwoFactorCode.created_at.desc()).first()
             
         if tf_code and tf_code.verify_code(code):
-            tf_code.consumed_at = datetime.utcnow()
+            tf_code.consumed_at = utc_now()
             db.session.commit()
             login_user(user)
             session.pop('2fa_user_id', None)
@@ -104,4 +91,6 @@ def verify_2fa():
 def logout():
     log_activity("ADMIN_LOGOUT", "Cierre de sesión.")
     logout_user()
+    session.pop('reservation_search', None)
+    session.pop('search_key', None)
     return redirect(url_for('admin.login'))

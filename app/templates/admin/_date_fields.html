@@ -1,0 +1,33 @@
+{% from 'admin/_icons.html' import icon %}
+
+{% macro date_field(id, name, label, value='', minimum='', required=false, follow='') -%}
+  <div class="panel-field">
+    <label for="{{ id }}">{{ label }}</label>
+    <div class="panel-date-field">
+      <input type="date" id="{{ id }}" name="{{ name }}" value="{{ value or '' }}"{% if minimum %} min="{{ minimum }}"{% endif %}{% if follow %} data-date-after="{{ follow }}"{% endif %}{% if required %} required{% endif %}>
+      <button type="button" class="panel-icon-button" data-date-picker="{{ id }}" aria-label="Elegir {{ label | lower }} en el calendario" aria-haspopup="dialog" hidden>{{ icon('calendar', 18) }}</button>
+    </div>
+  </div>
+{%- endmacro %}
+
+{% macro calendar_dialog() -%}
+  <dialog id="panel-date-dialog" class="panel-dialog panel-calendar-dialog" aria-labelledby="panel-calendar-title">
+    <div class="panel-dialog-heading">
+      <h2 id="panel-calendar-title">Elegir fecha</h2>
+      <form method="dialog"><button class="panel-icon-button" aria-label="Cerrar calendario">{{ icon('close') }}</button></form>
+    </div>
+    <div class="panel-calendar-navigation">
+      <button type="button" class="panel-icon-button" data-calendar-prev aria-label="Mes anterior">{{ icon('left', 20) }}</button>
+      <strong data-calendar-month aria-live="polite"></strong>
+      <button type="button" class="panel-icon-button" data-calendar-next aria-label="Mes siguiente">{{ icon('right', 20) }}</button>
+    </div>
+    <table class="panel-calendar-grid" role="grid" aria-labelledby="panel-calendar-title">
+      <thead><tr>
+        {% for short, name in [('Lu', 'Lunes'), ('Ma', 'Martes'), ('Mi', 'Miércoles'), ('Ju', 'Jueves'), ('Vi', 'Viernes'), ('Sá', 'Sábado'), ('Do', 'Domingo')] %}
+          <th scope="col" abbr="{{ name }}">{{ short }}</th>
+        {% endfor %}
+      </tr></thead>
+      <tbody data-calendar-days></tbody>
+    </table>
+  </dialog>
+{%- endmacro %}

@@ -1,0 +1,54 @@
+{% from 'admin/_icons.html' import icon %}
+
+{% macro accommodation_fields(amenities, service=none) -%}
+  {% set photos = service.images.all() if service else [] %}
+  <div class="panel-form-grid">
+    <div class="panel-field"><label for="name-es">Nombre del alojamiento</label><input id="name-es" type="text" name="name_es" maxlength="160" value="{{ service.name_es if service else '' }}" required></div>
+    <div class="panel-field">
+      <label for="accommodation-type">Tipo</label>
+      <select id="accommodation-type" name="service_type" required>
+        <option value="">Elegir tipo</option>
+        {% for key, label in [('cabin', 'Cabaña'), ('camping', 'Parcela'), ('motorhome', 'Motorhome')] %}<option value="{{ key }}"{% if service and service.service_type == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        {% if service and service.service_type not in ['cabin', 'camping', 'motorhome'] %}<option value="{{ service.service_type }}" selected>{{ service.service_type }}</option>{% endif %}
+      </select>
+    </div>
+    <div class="panel-field panel-field-wide"><label for="description-es">Descripción</label><textarea id="description-es" name="description_es" rows="3" required>{{ service.description_es if service else '' }}</textarea></div>
+    <div class="panel-field"><label for="nightly-price">Precio por noche</label><input id="nightly-price" type="number" name="price" min="0" value="{{ service.price if service else '0' }}" required></div>
+    <div class="panel-field"><label for="guest-capacity">Personas por unidad</label><input id="guest-capacity" type="number" name="capacity" min="1" value="{{ service.capacity if service else '1' }}" required></div>
+    <div class="panel-field"><label for="unit-count">Cantidad de unidades</label><input id="unit-count" type="number" min="0" name="total_units" value="{{ service.total_units if service else '1' }}" required></div>
+    <div class="panel-field"><label for="bookable-units">Unidades habilitadas</label><input id="bookable-units" type="number" min="0" name="available_units" placeholder="Todas" value="{{ service.available_units if service and service.available_units != service.total_units else '' }}" aria-describedby="bookable-hint"><p id="bookable-hint" class="panel-field-hint">Dejalo vacío para habilitar todas. Si alguna está en reparación, indicá cuántas se pueden reservar.</p></div>
+    <div class="panel-field panel-checkbox-field"><label><input type="checkbox" name="is_active"{% if not service or service.is_active %} checked{% endif %}> Mostrar en el sitio web</label></div>
+  </div>
+
+  <details class="panel-disclosure">
+    <summary>{{ icon('photo', 19) }} Fotos y comodidades {{ icon('chevron', 18) }}</summary>
+    {% if photos %}
+      <ul class="panel-photo-list" aria-label="Fotos actuales">
+        {% for picture in photos %}
+        <li><img src="{{ picture.url }}" alt="Foto {{ loop.index }} de {{ service.name_es }}" loading="lazy"><button type="button" class="btn btn-xs btn-error btn-outline" data-delete-url="{{ url_for('admin.delete_service_image', image_id=picture.id) }}" data-delete-kind="photo">Quitar foto</button></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if photos | length < 3 %}
+      <div class="panel-field"><label for="accommodation-images">Agregar fotos</label><input id="accommodation-images" type="file" name="images" accept="image/jpeg,image/png,image/webp"{% if photos | length < 2 %} multiple{% endif %} aria-describedby="photo-hint"><p id="photo-hint" class="panel-field-hint">Hasta {{ 3 - photos | length }} {{ 'foto' if photos | length == 2 else 'fotos' }} en JPG, PNG o WebP. Máximo 12 MB por foto.</p></div>
+    {% endif %}
+    {% if amenities %}
+      <fieldset class="panel-amenities"><legend>Comodidades</legend>
+        <div class="panel-checkbox-list">{% for item in amenities %}<label><input type="checkbox" name="amenity_ids" value="{{ item.id }}"{% if service and item in service.amenities %} checked{% endif %}><span aria-hidden="true">{{ item.icon }}</span> {{ item.name_es }}</label>{% endfor %}</div>
+      </fieldset>
+    {% endif %}
+  </details>
+
+  <details class="panel-disclosure">
+    <summary>Ajustes y traducciones {{ icon('chevron', 18) }}</summary>
+    <div class="panel-form-grid">
+      <div class="panel-field"><label for="service-slug">Identificador web</label><input type="text" id="service-slug" name="slug" maxlength="120" value="{{ service.slug if service else '' }}"><p class="panel-field-hint">Se crea automáticamente si lo dejás vacío.</p></div>
+      <div class="panel-field"><label for="currency">Moneda</label><input id="currency" name="currency" maxlength="8" value="{{ service.currency if service else 'UYU' }}"></div>
+      <div class="panel-field panel-checkbox-field"><label><input type="checkbox" name="is_featured"{% if service and service.is_featured %} checked{% endif %}> Destacar en portada</label><label><input type="checkbox" name="is_promo"{% if service and service.is_promo %} checked{% endif %}> Marcar como promoción</label></div>
+      {% for code, language, name, description in [('en', 'inglés', service.name_en if service else '', service.description_en if service else ''), ('pt', 'portugués', service.name_pt if service else '', service.description_pt if service else '')] %}
+        <div class="panel-field"><label for="name-{{ code }}">Nombre en {{ language }}</label><input id="name-{{ code }}" name="name_{{ code }}" maxlength="160" value="{{ name }}"></div>
+        <div class="panel-field"><label for="description-{{ code }}">Descripción en {{ language }}</label><textarea id="description-{{ code }}" name="description_{{ code }}" rows="2">{{ description }}</textarea></div>
+      {% endfor %}
+    </div>
+  </details>
+{%- endmacro %}

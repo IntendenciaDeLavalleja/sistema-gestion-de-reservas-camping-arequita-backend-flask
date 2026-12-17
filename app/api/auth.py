@@ -4,7 +4,7 @@ from app.services.email_service import send_2fa_email
 from app.extensions import db, limiter
 from app.utils.logging_helper import log_activity
 import secrets
-from datetime import datetime
+from app.utils.clock import utc_now
 from . import api_bp
 
 @api_bp.route('/auth/login', methods=['POST'])
@@ -23,7 +23,7 @@ def api_login():
 
     user = AdminUser.query.filter_by(email=email).first()
     
-    if user and user.check_password(password):
+    if user and user.is_active and user.check_password(password):
         # Step 1: Valid credentials, start 2FA
         # Note: For API, we can either use session or a temporary token.
         # For now, keeping session for consistency, but Electron can handle it.
@@ -64,9 +64,9 @@ def api_verify_2fa():
         return jsonify({"error": "Código de verificación requerido"}), 400
         
     user_id = session.get('api_2fa_user_id')
-    user = AdminUser.query.get(user_id)
+    user = db.session.get(AdminUser, user_id)
     
-    if not user:
+    if not user or not user.is_active:
         session.pop('api_2fa_user_id', None)
         return jsonify({"error": "Usuario no encontrado"}), 404
         
@@ -75,7 +75,7 @@ def api_verify_2fa():
         .order_by(TwoFactorCode.created_at.desc()).first()
         
     if tf_code and tf_code.verify_code(code):
-        tf_code.consumed_at = datetime.utcnow()
+        tf_code.consumed_at = utc_now()
         db.session.commit()
         
         # Here we could return a JWT token for the Electron app

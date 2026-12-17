@@ -1,7 +1,7 @@
 import uuid
-from flask import Flask, g, request
+from flask import Flask, g, request, send_from_directory
 from flask_cors import CORS
-from .config import Config
+from .config import Config, default_engine_options
 from .extensions import db, migrate, login_manager, mail, ma, limiter, csrf
 from .services.minio_service import minio_service
 from .services.cache_service import cache_service
@@ -28,7 +28,7 @@ def _init_limiter_safe(app):
 
     try:
         limiter.init_app(app)
-        storage_used = app.config['RATELIMIT_STORAGE_URI']
+        storage_used = app.config['RATELIMIT_STORAGE_URI'].partition(':')[0]
         app.logger.info(
             f"Flask-Limiter inicializado con storage: {storage_used}"
         )
@@ -53,8 +53,18 @@ def _init_limiter_safe(app):
 
 
 def create_app(config_class=Config):
-    app = Flask(__name__, static_folder='../public', static_url_path='/public')
+    app = Flask(__name__)
     app.config.from_object(config_class)
+    if not app.secret_key or app.secret_key in ('your-secret-key-here', 'you-will-never-guess'):
+        raise RuntimeError('Configurá SECRET_KEY con una clave privada y aleatoria antes de iniciar el backend.')
+    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = (
+        default_engine_options(app.config.get('SQLALCHEMY_DATABASE_URI'))
+        | (app.config.get('SQLALCHEMY_ENGINE_OPTIONS') or {})
+    )
+
+    @app.get('/public/<path:filename>')
+    def public_file(filename):
+        return send_from_directory('../public', filename)
 
     # Probar Redis y almacenar disponibilidad en app.config['REDIS_AVAILABLE'].
     # init_redis() nunca lanza excepciones: es seguro siempre.
@@ -101,6 +111,8 @@ def create_app(config_class=Config):
 
     @app.after_request
     def add_request_id_header(response):
+        if request.blueprint == 'admin':
+            response.cache_control.no_store = True
         request_id = getattr(g, 'request_id', None)
         if request_id:
             response.headers['X-Request-ID'] = request_id
@@ -149,4 +161,5 @@ def create_app(config_class=Config):
 def load_user(user_id):
     from .models import AdminUser
 
-    return AdminUser.query.get(int(user_id))
+    user = db.session.get(AdminUser, int(user_id))
+    return user if user and user.is_active else None

@@ -11,3 +11,6 @@ __pycache__/
 # Variables de entorno locales
 .env
 
+# Assets generados del panel
+app/static/admin/
+node_modules/

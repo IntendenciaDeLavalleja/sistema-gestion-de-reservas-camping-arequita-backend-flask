@@ -4,7 +4,7 @@ Este documento detalla la arquitectura, tecnologías y pasos necesarios para rep
 
 ## 🚀 Tecnologías Principales
 
-- **Lenguaje:** Python 3.x
+- **Lenguaje:** Python 3.13 en producción
 - **Framework Web:** [Flask](https://flask.palletsprojects.com/)
 - **Base de Datos:** MariaDB (usando `mariadb` driver y `Flask-SQLAlchemy`)
 - **Gestión de Migraciones:** `Flask-Migrate` (Alembic)
@@ -14,7 +14,6 @@ Este documento detalla la arquitectura, tecnologías y pasos necesarios para rep
   - `Flask-Talisman` (Seguridad de headers HTTP/CSP)
   - `Flask-Limiter` (Rate limiting)
   - `CSRFProtect` (Protección contra CSRF)
-  - `Bleach` (Sanitización de HTML)
 - **Validación y Serialización:** `Marshmallow` / `Flask-Marshmallow`
 - **Formularios:** `Flask-WTF`
 - **Envío de Correos:** `Flask-Mail`

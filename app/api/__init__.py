@@ -1,17 +1,21 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, UTC
 import json
-import random
-import string
-import uuid
-from flask import Blueprint, jsonify, request
+from flask import current_app, Blueprint, jsonify, request
 from werkzeug.datastructures import MultiDict
 from wtforms import Form, StringField, IntegerField, DateField, TextAreaField
 from wtforms.validators import DataRequired, Email, Length, NumberRange
-from app.extensions import db
+from app.extensions import db, limiter
 from app.services.cache_service import cache_service
-from app.models.camping import CampingService, HeroImage, ServiceTestimonial, PreReservation, Suggestion
+from app.models.camping import CampingService, HeroImage, ServiceTestimonial, Suggestion
 from app.services.email_service import send_camping_pre_reservation_email
-from app.services.reservation_service import archive_expired_pre_reservations, confirm_pre_reservation
+from app.services.reservation_service import (
+    StayUnavailable,
+    available_units_by_night,
+    camping_today,
+    create_booking,
+    get_camping_availability,
+    parse_calendar_date,
+)
 
 api_bp = Blueprint('api', __name__)
 
@@ -24,7 +28,7 @@ class PreReservationForm(Form):
     full_name = StringField('full_name', validators=[DataRequired(), Length(min=2, max=140)])
     email = StringField('email', validators=[DataRequired(), Email(), Length(max=140)])
     phone = StringField('phone', validators=[DataRequired(), Length(min=6, max=40)])
-    guests = IntegerField('guests', validators=[DataRequired(), NumberRange(min=1, max=20)])
+    guests = IntegerField('guests', validators=[DataRequired(), NumberRange(min=1)])
     check_in = DateField('check_in', validators=[DataRequired()], format='%Y-%m-%d')
     check_out = DateField('check_out', validators=[DataRequired()], format='%Y-%m-%d')
     notes = TextAreaField('notes', validators=[Length(max=2000)])
@@ -40,15 +44,9 @@ class SuggestionForm(Form):
 
 
 def _safe_lang(value: str | None) -> str:
-    if value in ('es', 'en', 'pt'):
+    if value in ('es', 'en', 'pt', 'zh'):
         return value
     return 'es'
-
-
-def _generate_pre_reservation_code() -> str:
-    letters = ''.join(random.choice(string.ascii_uppercase) for _ in range(3))
-    numbers = ''.join(random.choice(string.digits) for _ in range(4))
-    return f'ARQ-{letters}-{numbers}'
 
 
 def _request_payload() -> dict:
@@ -73,16 +71,9 @@ def _request_payload() -> dict:
 
 @api_bp.route('/public/services', methods=['GET'])
 def public_services():
-    archive_expired_pre_reservations()
     lang = _safe_lang(request.args.get('lang'))
     search = (request.args.get('q') or '').strip().lower()
     service_type = (request.args.get('type') or '').strip().lower()
-
-    # Intento obtener de caché
-    cache_key = f"public_services_{lang}_{search}_{service_type}"
-    cached_data = cache_service.get(cache_key)
-    if cached_data:
-        return jsonify(cached_data)
 
     query = CampingService.query.filter_by(is_active=True)
     if service_type and service_type != 'all':
@@ -98,12 +89,15 @@ def public_services():
             or search in service.service_type.lower()
         ]
 
-    result = [service.to_public_dict(lang) for service in services]
-    
-    # Guardar en caché por 5 minutos
-    cache_service.set(cache_key, result, timeout=300)
-    
-    return jsonify(result)
+    today = camping_today()
+    nightly = available_units_by_night(services, today, today + timedelta(days=1))
+    response = jsonify([
+        {**service.to_public_dict(lang), 'available': nightly[service.id][0],
+         'bookable_units': service.available_units, 'availability_date': today.isoformat()}
+        for service in services
+    ])
+    response.cache_control.no_store = True
+    return response
 
 
 @api_bp.route('/public/hero-images', methods=['GET'])
@@ -160,73 +154,75 @@ def public_reviews_alias():
     return _public_testimonials_response()
 
 
-@api_bp.route('/public/pre-reservations', methods=['POST'])
-def create_pre_reservation():
-    archive_expired_pre_reservations()
-    payload = _request_payload()
-    form = PreReservationForm(formdata=MultiDict(payload))
+@api_bp.route('/public/availability', methods=['GET'])
+def public_availability():
+    service_id = request.args.get('service_id', type=int)
+    if 'service_id' in request.args and (service_id is None or not 1 <= service_id <= 2_147_483_647):
+        return jsonify({'error': 'Servicio inválido.'}), 400
 
+    try:
+        start_date = parse_calendar_date(request.args.get('start_date', ''))
+        end_date = parse_calendar_date(request.args.get('end_date', ''))
+    except ValueError:
+        return jsonify({'error': 'Ingresá las dos fechas en formato AAAA-MM-DD.'}), 400
+
+    try:
+        services = get_camping_availability(
+            start_date, end_date, service_id=service_id, lang=_safe_lang(request.args.get('lang')),
+        )
+    except ValueError as error:
+        return jsonify({'error': str(error)}), 400
+
+    if service_id is not None and not services:
+        return jsonify({'error': 'Servicio no encontrado.'}), 404
+
+    response = jsonify({'start_date': start_date.isoformat(), 'end_date': end_date.isoformat(), 'services': services})
+    response.cache_control.no_store = True
+    return response
+
+
+@api_bp.route('/public/pre-reservations', methods=['POST'])
+@limiter.limit("15 per minute")
+def create_pre_reservation():
+    payload = _request_payload()
+    if any(not isinstance(v, (str, int)) or isinstance(v, bool) for v in payload.values()):
+        return jsonify({'error': 'Datos inválidos.'}), 400
+    form = PreReservationForm(formdata=MultiDict({key: str(value) for key, value in payload.items()}))
     if not form.validate():
         return jsonify({'error': 'Datos inválidos', 'details': form.errors}), 400
-
-    service = CampingService.query.filter_by(id=form.service_id.data, is_active=True).first()
-    if not service:
+    if not 1 <= form.service_id.data <= 2_147_483_647:
         return jsonify({'error': 'Servicio no encontrado'}), 404
+    try:
+        reservation, created = create_booking(
+            service_id=form.service_id.data, check_in=form.check_in.data, check_out=form.check_out.data,
+            guests=form.guests.data, full_name=form.full_name.data.strip(),
+            email=form.email.data.strip().lower(), phone=form.phone.data.strip(), notes=(form.notes.data or '').strip(),
+            lang=_safe_lang(form.lang.data), source='web', request_id=str(payload.get('request_id', '')),
+            expected_rate=payload.get('expected_rate'), expected_currency=payload.get('expected_currency'),
+        )
+    except LookupError as error:
+        return jsonify({'error': str(error)}), 404
+    except ValueError as error:
+        return jsonify({'error': str(error)}), 400
+    except StayUnavailable as error:
+        return jsonify({'error': str(error), 'code': 'availability_conflict'}), 409
 
-    if form.check_in.data >= form.check_out.data:
-        return jsonify({'error': 'La fecha de salida debe ser posterior a la de ingreso'}), 400
-
-    if form.guests.data > service.capacity:
-        return jsonify({'error': 'La cantidad de huéspedes supera la capacidad del servicio'}), 400
-
-    if service.available_units <= 0:
-        return jsonify({'error': 'No hay disponibilidad para este servicio'}), 400
-
-    reservation = PreReservation(
-        code=_generate_pre_reservation_code(),
-        service_id=service.id,
-        full_name=form.full_name.data.strip(),
-        email=form.email.data.strip().lower(),
-        phone=form.phone.data.strip(),
-        guests=form.guests.data,
-        check_in=form.check_in.data,
-        check_out=form.check_out.data,
-        notes=(form.notes.data or '').strip(),
-        lang=_safe_lang(form.lang.data),
-        status='pendiente',
-        source='web',
-        confirmation_token=str(uuid.uuid4()),
-        expires_at=datetime.utcnow() + timedelta(hours=48),
-    )
-
-    db.session.add(reservation)
-    db.session.commit()
-
-    send_camping_pre_reservation_email(reservation)
-
+    sent = send_camping_pre_reservation_email(reservation) if created else reservation.email_state == 'sent'
     return jsonify({
-        'message': 'Pre-reserva registrada. Revisa tu email para los próximos pasos.',
+        'message': 'Pre-reserva registrada. Tenés 24 horas para pagar y presentar el comprobante.',
         'code': reservation.code,
-        'expires_at': reservation.expires_at.isoformat(),
-    }), 201
+        'expires_at': reservation.expires_at.replace(tzinfo=UTC).isoformat(),
+        'email_sent': sent,
+        'payment_phone': current_app.config['PAYMENT_PHONE'],
+        'payment_email': current_app.config.get('PAYMENT_EMAIL') or None,
+        'estimated_total': reservation.estimated_total,
+        'currency': reservation.quoted_currency,
+    }), 201 if created else 200
 
 
 @api_bp.route('/public/pre-reservations/confirm', methods=['GET'])
 def confirm_public_pre_reservation():
-    archive_expired_pre_reservations()
-    token = request.args.get('token')
-    if not token:
-        return jsonify({'error': 'Token requerido'}), 400
-
-    reservation = PreReservation.query.filter_by(confirmation_token=token).first()
-    if not reservation:
-        return jsonify({'error': 'Token inválido'}), 404
-
-    ok, message = confirm_pre_reservation(reservation)
-    if not ok:
-        return jsonify({'error': message, 'status': reservation.status}), 400
-
-    return jsonify({'message': message, 'code': reservation.code}), 200
+    return jsonify({'error': 'Solo recepción puede confirmar el pago. Comunicate con el camping.'}), 410
 
 
 @api_bp.route('/public/suggestions', methods=['POST'])
@@ -251,4 +247,4 @@ def create_suggestion():
 
 @api_bp.route('/public/health', methods=['GET'])
 def public_health():
-    return jsonify({'status': 'ok', 'timestamp': datetime.utcnow().isoformat()})
+    return jsonify({'status': 'ok', 'timestamp': datetime.now(UTC).isoformat()})

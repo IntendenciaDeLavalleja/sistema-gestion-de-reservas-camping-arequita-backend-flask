@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
+from app.utils.clock import utc_now
 from flask_login import UserMixin
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -15,7 +16,7 @@ class AdminUser(UserMixin, db.Model):
     password_hash = db.Column(db.String(255))
     is_active = db.Column(db.Boolean, default=True)
     is_superuser = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now)
 
     # Relationship to 2FA codes
     two_factor_codes = db.relationship('TwoFactorCode', backref='user', lazy='dynamic')
@@ -40,15 +41,15 @@ class TwoFactorCode(db.Model):
     code_hash = db.Column(db.String(255), nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False)
     consumed_at = db.Column(db.DateTime)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now)
 
     def __init__(self, user_id, code):
         self.user_id = user_id
         self.code_hash = ph.hash(code)
-        self.expires_at = datetime.utcnow() + timedelta(minutes=10)
+        self.expires_at = utc_now() + timedelta(minutes=10)
 
     def verify_code(self, code):
-        if self.consumed_at or datetime.utcnow() > self.expires_at:
+        if self.consumed_at or utc_now() > self.expires_at:
             return False
         try:
             return ph.verify(self.code_hash, code)
@@ -67,7 +68,7 @@ class ActivityLog(db.Model):
     
     ip_address = db.Column(db.String(45), nullable=True)
     user_agent = db.Column(db.Text, nullable=True)
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    timestamp = db.Column(db.DateTime, default=utc_now)
 
     # Relationship to user
     owner = db.relationship('AdminUser', backref=db.backref('activity_logs', lazy='dynamic'))

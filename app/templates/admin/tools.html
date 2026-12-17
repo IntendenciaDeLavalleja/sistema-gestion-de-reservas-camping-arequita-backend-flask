@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% from 'admin/_icons.html' import icon %}
+{% block title %}Más opciones{% endblock %}
+
+{% block content %}
+  <div class="panel-heading">
+    <div><h1>Más opciones</h1><p>Publicaciones, mensajes y ajustes del camping.</p></div>
+  </div>
+  <section class="panel-tool-grid" aria-label="Opciones del camping">
+    {% set tools = [
+      ('admin.camping_suggestions', 'mail', 'Sugerencias', 'Leé y revisá los mensajes del sitio.'),
+      ('admin.camping_testimonials', 'star', 'Testimonios', 'Elegí las opiniones que se muestran en la web.'),
+      ('admin.camping_hero_images', 'photo', 'Fotos de portada', 'Cambiá las imágenes de bienvenida.'),
+      ('admin.camping_amenities', 'check', 'Comodidades', 'Administrá los servicios de cada alojamiento.')
+    ] %}
+    {% for endpoint, symbol, label, description in tools %}
+      <a class="panel-tool-card" href="{{ url_for(endpoint) }}">
+        <span class="panel-type-icon">{{ icon(symbol) }}</span>
+        <span><strong>{{ label }}</strong><small>{{ description }}</small></span>{{ icon('right', 19) }}
+      </a>
+    {% endfor %}
+  </section>
+  <details class="panel-disclosure panel-tool-settings">
+    <summary>{{ icon('tools', 20) }} Herramientas avanzadas {{ icon('chevron', 19) }}</summary>
+    <div class="panel-filters">
+      <a href="{{ url_for('admin.camping_media_cleanup') }}">Archivos del sitio</a>
+      {% if current_user.is_superuser %}<a href="{{ url_for('admin.audit_logs') }}">Auditoría</a>{% endif %}
+      <a href="{{ url_for('admin.localities') }}">Localidades</a>
+      <a href="{{ url_for('admin.procedures') }}">Trámites</a>
+      <a href="{{ url_for('admin.slots') }}">Turnos</a>
+      <a href="{{ url_for('admin.reservations') }}">Reservas de turnos</a>
+    </div>
+  </details>
+{% endblock %}

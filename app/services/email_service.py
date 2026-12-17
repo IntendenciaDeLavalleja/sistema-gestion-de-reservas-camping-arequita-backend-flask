@@ -1,6 +1,10 @@
-from flask_mail import Message
+import smtplib
+import ssl
+from flask_mail import Connection, Message
 from flask import current_app, render_template
-from app.extensions import mail
+from app.extensions import db, mail
+from app.models.camping import PreReservation
+from app.services.booking_messages import booking_message
 from threading import Thread
 
 def send_async_email(app, msg):
@@ -42,24 +46,56 @@ def send_2fa_email(to_email, code):
     )
 
 
-def send_camping_pre_reservation_email(pre_reservation):
-    subject = f"[Camping Arequita] Pre-reserva recibida - {pre_reservation.code}"
+class ReservationConnection(Connection):
+    """Acotar la espera del SMTP antes de informar el resultado a recepción."""
 
-    html_body = render_template(
-        'emails/camping_pre_reservation.html',
-        pre_reservation=pre_reservation,
-        payment_phone='4440 2503',
-    )
+    def configure_host(self):
+        options = dict(host=self.mail.server, port=self.mail.port, timeout=6)
+        if self.mail.use_ssl:
+            host = smtplib.SMTP_SSL(**options, context=ssl.create_default_context())
+        else:
+            host = smtplib.SMTP(**options)
+        try:
+            if self.mail.use_tls:
+                host.starttls(context=ssl.create_default_context())
+            if self.mail.username and self.mail.password:
+                host.login(self.mail.username, self.mail.password)
+            return host
+        except Exception:
+            host.close()
+            raise
 
-    service_name = pre_reservation.service.localized_name(pre_reservation.lang) if pre_reservation.service else 'Servicio'
-    text_body = (
-        f"Tu pre-reserva {pre_reservation.code} para {service_name} fue recibida. "
-        f"Debes formalizarla llamando al 4440 2503 para completar el pago."
-    )
 
-    send_email(
-        subject=subject,
-        recipients=[pre_reservation.email],
-        text_body=text_body,
-        html_body=html_body,
-    )
+def send_camping_pre_reservation_email(reservation):
+    """La reserva ya está guardada. Un fallo de correo nunca debe duplicarla."""
+    booking_id, status = reservation.id, reservation.status
+    sent = False
+    try:
+        phone = current_app.config['PAYMENT_PHONE']
+        inbox = current_app.config.get('PAYMENT_EMAIL')
+        greeting, title, stay, instructions, contact = booking_message(reservation, phone, inbox)
+        message = Message(
+            f'[Camping Arequita] {title} · {reservation.code}',
+            recipients=[reservation.email], reply_to=inbox or None,
+            body=f'{title} · {reservation.code}\n{stay}\n\n{instructions}\n\n{contact} · {phone}',
+            html=render_template('emails/camping_pre_reservation.html', reservation=reservation, title=title,
+                                 stay=stay, instructions=instructions, phone=phone,
+                                 greeting=greeting, contact=contact),
+        )
+        # Liberar la conexión SQL durante la espera del servicio de correo.
+        db.session.rollback()
+        with ReservationConnection(current_app.extensions['mail']) as connection:
+            connection.send(message)
+        sent = True
+    except Exception:
+        current_app.logger.exception('Falló el correo de reserva %s', booking_id)
+    try:
+        # Una confirmación simultánea tiene su propio aviso y no debe sobrescribirse.
+        db.session.execute(db.update(PreReservation).where(
+            PreReservation.id == booking_id, PreReservation.status == status,
+        ).values(email_state='sent' if sent else 'failed'))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('No se pudo registrar el envío para la reserva %s', booking_id)
+    return sent

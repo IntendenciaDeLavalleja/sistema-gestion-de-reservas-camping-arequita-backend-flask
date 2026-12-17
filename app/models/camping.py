@@ -1,4 +1,4 @@
-from datetime import datetime
+from app.utils.clock import utc_now
 from app.extensions import db
 
 # Association table for CampingService and Amenity
@@ -26,6 +26,7 @@ class CampingService(db.Model):
     currency = db.Column(db.String(8), nullable=False, default='UYU')
     capacity = db.Column(db.Integer, nullable=False, default=1)
     total_units = db.Column(db.Integer, nullable=False, default=0)
+    # Configured rentable stock. Reservations occupy it on their booked nights.
     available_units = db.Column(db.Integer, nullable=False, default=0)
 
     rating_avg = db.Column(db.Float, nullable=False, default=0)
@@ -35,8 +36,8 @@ class CampingService(db.Model):
     is_promo = db.Column(db.Boolean, default=False)
     is_active = db.Column(db.Boolean, default=True)
 
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now)
+    updated_at = db.Column(db.DateTime, default=utc_now, onupdate=utc_now)
 
     images = db.relationship('ServiceImage', backref='service', cascade='all, delete-orphan', lazy='dynamic')
     testimonials = db.relationship('ServiceTestimonial', backref='service', cascade='all, delete-orphan', lazy='dynamic')
@@ -86,7 +87,7 @@ class Amenity(db.Model):
     name_en = db.Column(db.String(100), nullable=True)
     name_pt = db.Column(db.String(100), nullable=True)
     icon = db.Column(db.String(20), nullable=False)  # Emoji icon
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now)
 
     def to_dict(self, lang=None):
         if lang:
@@ -118,7 +119,7 @@ class ServiceImage(db.Model):
     service_id = db.Column(db.Integer, db.ForeignKey('camping_services.id'), nullable=False, index=True)
     url = db.Column(db.String(512), nullable=False)
     sort_order = db.Column(db.Integer, nullable=False, default=0)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now)
 
 
 class HeroImage(db.Model):
@@ -128,7 +129,7 @@ class HeroImage(db.Model):
     url = db.Column(db.String(512), nullable=False)
     sort_order = db.Column(db.Integer, nullable=False, default=0)
     is_active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now)
 
 
 class ServiceTestimonial(db.Model):
@@ -143,8 +144,8 @@ class ServiceTestimonial(db.Model):
     comment_pt = db.Column(db.Text, nullable=False)
     image_url = db.Column(db.String(512), nullable=True)
     is_published = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now)
+    updated_at = db.Column(db.DateTime, default=utc_now, onupdate=utc_now)
 
     def localized_comment(self, lang='es'):
         if lang == 'en':
@@ -184,6 +185,13 @@ class PreReservation(db.Model):
 
     status = db.Column(db.String(30), nullable=False, default='pendiente', index=True)
     source = db.Column(db.String(20), nullable=False, default='web', index=True)
+    payment_method = db.Column(db.String(20))
+    confirmed_by = db.Column(db.String(64))
+    cancelled_by = db.Column(db.String(64))
+    request_id = db.Column(db.String(36), unique=True)
+    email_state = db.Column(db.String(16))
+    quoted_rate = db.Column(db.Integer)
+    quoted_currency = db.Column(db.String(8))
     archive_reason = db.Column(db.Text, nullable=True)
     confirmation_token = db.Column(db.String(128), unique=True, nullable=False, index=True)
     expires_at = db.Column(db.DateTime, nullable=False, index=True)
@@ -192,8 +200,21 @@ class PreReservation(db.Model):
     checked_in_at = db.Column(db.DateTime, nullable=True)
     completed_at = db.Column(db.DateTime, nullable=True)
     archived_at = db.Column(db.DateTime, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now, index=True)
+    updated_at = db.Column(db.DateTime, default=utc_now, onupdate=utc_now)
+
+    @property
+    def estimated_total(self):
+        if self.quoted_rate is None:
+            return None
+        return self.quoted_rate * (self.check_out - self.check_in).days
+
+    @property
+    def total_label(self):
+        if self.estimated_total is None:
+            return ''
+        amount = f'{self.estimated_total:,}'.replace(',', '.')
+        return f'{self.quoted_currency} {amount}'
 
     def to_admin_dict(self):
         status_map = {
@@ -217,6 +238,9 @@ class PreReservation(db.Model):
             'check_out': self.check_out.isoformat() if self.check_out else None,
             'status': self.status,
             'status_label': status_map.get(self.status, self.status.upper()),
+            'payment_method': self.payment_method,
+            'confirmed_by': self.confirmed_by,
+            'cancelled_by': self.cancelled_by,
             'archive_reason': self.archive_reason,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'expires_at': self.expires_at.isoformat() if self.expires_at else None,
@@ -233,7 +257,7 @@ class Suggestion(db.Model):
     message = db.Column(db.Text, nullable=False)
     lang = db.Column(db.String(5), nullable=False, default='es')
     status = db.Column(db.String(30), nullable=False, default='nuevo')
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now)
 
     @property
     def category_label(self):
@@ -275,4 +299,4 @@ class MediaAsset(db.Model):
     size_bytes = db.Column(db.Integer, nullable=False, default=0)
     usage_type = db.Column(db.String(40), nullable=False)
     reference_id = db.Column(db.Integer, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utc_now)

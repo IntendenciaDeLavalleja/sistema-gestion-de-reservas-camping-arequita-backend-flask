@@ -4,7 +4,7 @@ from app.extensions import db
 from app.services.cache_service import cache_service
 from app.models.camping import HeroImage, MediaAsset
 from app.utils.logging_helper import log_activity
-from app.services.minio_service import minio_service
+from app.services.minio_service import minio_service, prepare_photo
 from .. import admin_bp
 
 @admin_bp.route('/camping/hero-images', methods=['GET', 'POST'])
@@ -18,11 +18,13 @@ def camping_hero_images():
                 flash('Selecciona una imagen para subir', 'error')
                 return redirect(url_for('admin.camping_hero_images'))
 
-            if uploaded.mimetype != 'image/webp':
-                flash('Las imágenes hero deben ser WEBP', 'error')
+            try:
+                photo = prepare_photo(uploaded)
+            except ValueError as error:
+                flash(str(error), 'error')
                 return redirect(url_for('admin.camping_hero_images'))
 
-            object_name = minio_service.upload_file(uploaded, uploaded.mimetype)
+            object_name = minio_service.upload_file(photo, 'image/webp')
             image_url = minio_service.get_file_url(object_name)
             if not image_url:
                 flash('No se pudo subir a MinIO', 'error')
@@ -38,7 +40,7 @@ def camping_hero_images():
                 object_name=object_name,
                 url=image_url,
                 mime_type='image/webp',
-                size_bytes=uploaded.content_length or 0,
+                size_bytes=len(photo),
                 usage_type='hero',
                 reference_id=new_hero.id,
             ))

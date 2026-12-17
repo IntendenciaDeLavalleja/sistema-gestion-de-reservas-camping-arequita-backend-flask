@@ -4,6 +4,25 @@ from flask import current_app
 import io
 import uuid
 import urllib3
+from PIL import Image, ImageOps
+
+
+def prepare_photo(uploaded):
+    """Validar el contenido y orientar fotos de celular sin publicar metadatos."""
+    data = uploaded.stream.read(12 * 1024 * 1024 + 1)
+    if len(data) > 12 * 1024 * 1024:
+        raise ValueError('La foto supera los 12 MB. Elegí una más liviana.')
+    try:
+        with Image.open(io.BytesIO(data), formats=['JPEG', 'PNG', 'WEBP']) as image:
+            if image.width * image.height > 25_000_000:
+                raise ValueError('La foto supera los 25 megapíxeles. Elegí una más pequeña.')
+            image.thumbnail((2400, 2400))
+            photo = ImageOps.exif_transpose(image)
+            output = io.BytesIO()
+            photo.save(output, 'WEBP', quality=86)
+            return output.getvalue()
+    except (OSError, Image.DecompressionBombError, SyntaxError) as error:
+        raise ValueError('No pudimos abrir la foto. Usá una imagen JPG, PNG o WebP.') from error
 
 
 class MinioService:
@@ -137,10 +156,7 @@ class MinioService:
         se usa para generar URLs públicas.
         """
         bucket = bucket_name or current_app.config['MINIO_BUCKET_NAME']
-        public_base = current_app.config.get(
-            'MINIO_PUBLIC_URL',
-            '',
-        ).rstrip('/')
+        public_base = (current_app.config.get('MINIO_PUBLIC_URL') or '').rstrip('/')
 
         if public_base:
             # URL pública correcta: protocolo + dominio + bucket + objeto

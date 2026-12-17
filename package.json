@@ -1,0 +1,13 @@
+{
+  "name": "arequita-admin-assets",
+  "private": true,
+  "scripts": {
+    "build": "tailwindcss -i admin.css -o app/static/admin/panel.css --minify && node build-admin-assets.mjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "flowbite": "^4.0.2",
+    "tailwindcss": "^4.3.5",
+    "temporal-polyfill": "^1.0.8"
+  }
+}

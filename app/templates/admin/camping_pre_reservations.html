@@ -1,265 +1,229 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
+{% from 'admin/_icons.html' import icon %}
+{% from 'admin/_date_fields.html' import date_field %}
+{% block title %}Reservas{% endblock %}
 
 {% block content %}
-<div class="mb-8">
-  <h1 class="text-3xl font-extrabold tracking-tight text-slate-900">Pre-reservas</h1>
-  <p class="mt-2 text-slate-500">Confirmación manual, archivado y control de expiración automática (48h).</p>
-</div>
-
-<div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-6">
-  <div class="admin-page-header mb-4">
-    <h2 class="text-lg font-bold text-slate-900">Crear registro manual</h2>
-    <span class="text-xs font-bold uppercase text-slate-400">Origen: Admin</span>
-  </div>
-  <form method="POST" action="{{ url_for('admin.camping_pre_reservations') }}" class="grid grid-cols-1 md:grid-cols-3 gap-4">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Servicio</label>
-      <select name="service_id" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl block w-full p-2" required>
-        <option value="">Seleccionar</option>
-        {% for service in services %}
-        <option value="{{ service.id }}">{{ service.name_es }} ({{ service.available_units }}/{{ service.total_units }})</option>
+  {% set list_url = url_for('admin.camping_pre_reservations') %}
+  {% set status = filters.get('status', '') %}
+  {% macro payment_options(id, optional=false) %}
+    <div class="panel-field">
+      <label for="{{ id }}">{{ 'Pago' if optional else '¿Cómo verificaste el pago?' }}</label>
+      <select id="{{ id }}" name="payment_method" {{ 'required' if not optional }}>
+        <option value="">{{ 'Pendiente · guardar el cupo por 24 horas' if optional else 'Elegí una opción' }}</option>
+        {% for value, label in methods.items() %}
+          <option value="{{ value }}"{% if optional and request.form.get('payment_method') == value %} selected{% endif %}>{{ label }} · verificado</option>
         {% endfor %}
       </select>
     </div>
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Nombre completo</label>
-      <input type="text" name="full_name" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl block w-full p-2" required>
-    </div>
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Email</label>
-      <input type="email" name="email" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl block w-full p-2" required>
-    </div>
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Teléfono</label>
-      <input type="text" name="phone" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl block w-full p-2" required>
-    </div>
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Huéspedes</label>
-      <input type="number" name="guests" min="1" value="1" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl block w-full p-2" required>
-    </div>
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Idioma</label>
-      <select name="lang" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl block w-full p-2">
-        <option value="es" selected>Español</option>
-        <option value="en">English</option>
-        <option value="pt">Português</option>
-      </select>
-    </div>
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Check-in</label>
-      <input type="date" name="check_in" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl block w-full p-2" required>
-    </div>
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Check-out</label>
-      <input type="date" name="check_out" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl block w-full p-2" required>
-    </div>
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Tipo de alta</label>
-      <select name="status" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl block w-full p-2">
-        <option value="pendiente" selected>Pre-reserva (pendiente)</option>
-        <option value="confirmado">Reserva confirmada</option>
-      </select>
-    </div>
-    <div class="md:col-span-3">
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Notas</label>
-      <textarea name="notes" rows="2" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl block w-full p-2" placeholder="Opcional"></textarea>
-    </div>
-    <div class="md:col-span-3 flex justify-end">
-      <button class="btn btn-primary">Crear registro</button>
-    </div>
-  </form>
-</div>
+  {% endmacro %}
+  {% if not new %}
+  <div class="panel-heading panel-history-heading">
+    <div><h1>Reservas</h1><p>Buscá una reserva, registrá pagos o consultá el historial.</p></div>
+    <a class="btn btn-primary" href="{{ url_for('admin.camping_pre_reservations', new='1', **filters) }}">{{ icon('plus', 19) }} Nueva reserva</a>
+  </div>
+  {% endif %}
 
-<div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-6">
-  <form method="GET" class="flex flex-wrap items-end gap-3">
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Estado</label>
-      <select name="status" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl focus:ring-blue-500 focus:border-blue-500 block p-2">
-        <option value="">Todos los estados</option>
-        <option value="pendiente" {% if status == 'pendiente' %}selected{% endif %}>Pendientes</option>
-        <option value="confirmado" {% if status == 'confirmado' %}selected{% endif %}>Confirmadas (Reserva)</option>
-        <option value="activo" {% if status == 'activo' %}selected{% endif %}>En Activo (Estadía)</option>
-        <option value="completado" {% if status == 'completado' %}selected{% endif %}>Completadas</option>
-        <option value="expirado" {% if status == 'expirado' %}selected{% endif %}>Expiradas (Bot)</option>
-        <option value="archivado_admin" {% if status == 'archivado_admin' %}selected{% endif %}>Archivadas (Admin)</option>
-      </select>
+  {% if new %}
+  <section id="new-reservation" class="panel-form-card" aria-labelledby="new-reservation-title">
+    <div class="panel-section-heading">
+      <h1 id="new-reservation-title">Nueva reserva</h1>
+      <a class="btn btn-ghost" href="{{ url_for('admin.camping_pre_reservations', **filters) }}">{{ icon('close', 17) }} Cerrar</a>
     </div>
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Desde (Check-in)</label>
-      <input type="date" name="start_date" value="{{ start_date or '' }}" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl focus:ring-blue-500 focus:border-blue-500 block p-2">
-    </div>
-    <div>
-      <label class="block mb-1 text-xs font-bold text-slate-500 uppercase">Hasta (Check-in)</label>
-      <input type="date" name="end_date" value="{{ end_date or '' }}" class="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl focus:ring-blue-500 focus:border-blue-500 block p-2">
-    </div>
-    <div class="flex gap-2">
-      <button class="btn btn-primary">Filtrar</button>
-      <button type="submit" formaction="{{ url_for('admin.export_camping_pre_reservations') }}" class="btn btn-success" title="Exportar CSV">
-        <svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-        CSV
-      </button>
-      <a href="{{ url_for('admin.camping_pre_reservations') }}" class="btn btn-ghost">Limpiar</a>
-    </div>
-  </form>
-</div>
-
-<div class="bg-white rounded-2xl shadow-sm border border-slate-200 admin-table-wrap">
-  <table class="admin-table w-full text-sm">
-    <thead class="bg-slate-50">
-      <tr>
-        <th class="p-3 text-left">Código</th>
-        <th class="p-3 text-left border-l border-slate-100">Cabaña/Parcela</th>
-        <th class="p-3 text-left border-l border-slate-100">Cliente</th>
-        <th class="p-3 text-left border-l border-slate-100">Origen</th>
-        <th class="p-3 text-left border-l border-slate-100">Fechas</th>
-        <th class="p-3 text-left border-l border-slate-100">Estado</th>
-        <th class="p-3 text-left border-l border-slate-100">Acciones</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for item in reservations %}
-      <tr class="border-t border-slate-100 hover:bg-slate-50/30">
-        <td class="p-3 font-mono font-bold admin-nowrap">{{ item.code }}</td>
-        <td class="p-3 border-l border-slate-100">{{ item.service.localized_name(item.lang) if item.service else '-' }}</td>
-        <td class="p-3 border-l border-slate-100">
-          <div class="font-bold">{{ item.full_name }}</div>
-          <div class="text-xs text-slate-400 admin-truncate" title="{{ item.email }} · {{ item.phone }}">{{ item.email }} · {{ item.phone }}</div>
-        </td>
-        <td class="p-3 border-l border-slate-100">
-          {% if item.source == 'admin' %}
-            <span class="badge badge-info badge-sm border-none bg-indigo-100 text-indigo-700 font-bold uppercase">Admin</span>
-          {% else %}
-            <span class="badge badge-ghost badge-sm border-none bg-slate-100 text-slate-600 font-bold uppercase">Web</span>
-          {% endif %}
-        </td>
-        <td class="p-3 border-l border-slate-100">
-          <div class="whitespace-nowrap">{{ item.check_in.strftime('%d/%m/%Y') }} <span class="text-slate-300">→</span> {{ item.check_out.strftime('%d/%m/%Y') }}</div>
-          <div class="text-[10px] text-slate-400">Ocupantes: {{ item.guests }}</div>
-        </td>
-        <td class="p-3 border-l border-slate-100">
-          {% if item.status == 'pendiente' %}
-            <span class="badge badge-warning badge-sm border-none bg-amber-100 text-amber-700 font-bold uppercase">Pendiente</span>
-            <div class="text-[9px] text-amber-600 mt-1">Expira: {{ item.expires_at.strftime('%H:%M %d/%m') }}</div>
-          {% elif item.status == 'confirmado' %}
-            <span class="badge badge-info badge-sm border-none bg-blue-100 text-blue-700 font-bold uppercase">Confirmada</span>
-          {% elif item.status == 'activo' %}
-            <span class="badge badge-primary badge-sm border-none bg-indigo-100 text-indigo-700 font-black uppercase">En Activo</span>
-            <div class="text-[9px] text-indigo-600 mt-1 italic">Ingresó: {{ item.checked_in_at.strftime('%d/%m %H:%M') if item.checked_in_at else '-' }}</div>
-          {% elif item.status == 'completado' %}
-            <span class="badge badge-success badge-sm border-none bg-emerald-100 text-emerald-700 font-bold uppercase">Completada</span>
-          {% elif item.status == 'expirado' %}
-            <span class="badge badge-ghost badge-sm border-none bg-slate-100 text-slate-500 font-bold uppercase">Expirada</span>
-          {% elif item.status == 'archivado_admin' %}
-            <span class="badge badge-error badge-sm border-none bg-rose-100 text-rose-700 font-bold uppercase">Archivada Admin</span>
-            {% if item.archive_reason %}
-            <div class="text-[10px] text-rose-500 mt-1 italic max-w-37.5 truncate" title="{{ item.archive_reason }}">Razón: {{ item.archive_reason }}</div>
-            {% endif %}
-          {% endif %}
-        </td>
-        <td class="p-3 border-l border-slate-100">
-          <div class="flex flex-wrap gap-2">
-            {% if item.status == 'pendiente' %}
-              <form method="POST" action="{{ url_for('admin.confirm_camping_pre_reservation', reservation_id=item.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                <button class="btn btn-xs btn-success">Confirmar</button>
-              </form>
-              <button type="button" onclick="abrirModalArchivado({{ item.id }})" class="btn btn-xs btn-error btn-outline">Rechazar/Archivar</button>
-            {% elif item.status == 'confirmado' %}
-              <form method="POST" action="{{ url_for('admin.check_in_reservation', reservation_id=item.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                <button class="btn btn-xs btn-primary">Registrar Ingreso</button>
-              </form>
-              <button type="button" onclick="abrirModalArchivado({{ item.id }})" class="btn btn-xs btn-error btn-outline">Cancelar</button>
-            {% elif item.status == 'activo' %}
-              <form method="POST" action="{{ url_for('admin.complete_active_reservation', reservation_id=item.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                <button class="btn btn-xs btn-success">Finalizar Estadía</button>
-              </form>
-              <button type="button" onclick="abrirModalArchivado({{ item.id }})" class="btn btn-xs btn-error btn-outline">Cancelar Estadía</button>
-            {% else %}
-              <span class="text-xs text-slate-300 italic">No hay acciones</span>
-            {% endif %}
-          </div>
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="7" class="p-10 text-center text-slate-400 bg-slate-50/30">No se encontraron registros para este filtro.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-
-{% if pagination.pages > 1 %}
-<div class="flex justify-center mt-8">
-    <nav class="inline-flex items-center space-x-2">
-        {% if pagination.has_prev %}
-        <a href="{{ url_for('admin.camping_pre_reservations', page=pagination.prev_num, status=status, start_date=start_date, end_date=end_date) }}" class="btn btn-sm btn-outline">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-        </a>
-        {% endif %}
-        
-        <div class="bg-white border border-slate-200 rounded-xl px-4 py-2 text-sm font-bold text-slate-700">
-            Página {{ pagination.page }} de {{ pagination.pages }}
+    {% if services %}
+    <form method="post" action="{{ url_for('admin.camping_pre_reservations', **filters) }}" class="panel-form" aria-labelledby="new-reservation-title" data-reservation-form data-availability-url="{{ url_for('api.public_availability') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="request_id" value="{{ request_id }}">
+      <fieldset>
+        <legend>¿Cómo recibiste la reserva?</legend>
+        <div class="panel-choice">
+          {% for key in ['telefono', 'ventanilla'] %}
+            <input id="source-{{ key }}" type="radio" name="source" value="{{ key }}"{% if request.form.get('source', 'telefono') == key %} checked{% endif %}>
+            <label for="source-{{ key }}">{{ sources[key] }}</label>
+          {% endfor %}
         </div>
-
-        {% if pagination.has_next %}
-        <a href="{{ url_for('admin.camping_pre_reservations', page=pagination.next_num, status=status, start_date=start_date, end_date=end_date) }}" class="btn btn-sm btn-outline">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-        </a>
-        {% endif %}
-    </nav>
-</div>
-{% endif %}
-
-<div id="modal-archivar" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 p-4">
-  <div class="w-full max-w-lg rounded-2xl bg-white shadow-xl border border-slate-200">
-    <div class="px-5 py-4 border-b border-slate-100">
-      <h3 class="text-lg font-bold text-slate-900">Archivar / Cancelar reserva</h3>
-      <p class="text-sm text-slate-500 mt-1">Debes indicar el motivo antes de continuar.</p>
-    </div>
-    <form id="form-archivar" method="POST" class="p-5 space-y-4">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <div>
-        <label for="input-reason" class="block text-sm font-semibold text-slate-700 mb-2">Motivo</label>
-        <textarea id="input-reason" name="reason" rows="4" class="textarea textarea-bordered w-full" placeholder="Ej: Cliente solicita cancelación por cambio de fecha" required></textarea>
+      </fieldset>
+      <fieldset>
+        <legend>Estadía</legend>
+        <div class="panel-form-grid">
+          <div class="panel-field">
+            <label for="reservation-service">Alojamiento</label>
+            <select id="reservation-service" name="service_id" required>
+              <option value="">Elegir alojamiento</option>
+              {% for service in services %}<option value="{{ service.id }}" data-capacity="{{ service.capacity }}"{% if service.id == initial_service_id %} selected{% endif %}>{{ service.name_es }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="panel-field"><label for="reservation-guests">Cantidad de personas</label><input id="reservation-guests" type="number" name="guests" min="1" value="{{ request.form.get('guests', 1) }}" required></div>
+          {{ date_field('reservation-arrival', 'check_in', 'Llegada', initial_check_in, minimum=today.isoformat(), required=true) }}
+          {{ date_field('reservation-departure', 'check_out', 'Salida', initial_check_out, required=true, follow='reservation-arrival') }}
+        </div>
+        <p class="panel-form-availability" data-reservation-availability role="status" hidden></p>
+      </fieldset>
+      <fieldset>
+        <legend>Contacto</legend>
+        <div class="panel-form-grid">
+          <div class="panel-field panel-field-wide"><label for="reservation-name">Nombre y apellido</label><input id="reservation-name" name="full_name" type="text" autocomplete="name" minlength="2" maxlength="140" value="{{ request.form.get('full_name', '') }}" required></div>
+          <div class="panel-field"><label for="reservation-email">Correo electrónico (opcional)</label><input id="reservation-email" name="email" type="email" autocomplete="email" maxlength="140" value="{{ request.form.get('email', '') }}"></div>
+          <div class="panel-field"><label for="reservation-phone">Teléfono</label><input id="reservation-phone" name="phone" type="tel" autocomplete="tel" minlength="6" maxlength="40" required value="{{ request.form.get('phone', '') }}"></div>
+        </div>
+      </fieldset>
+      <details class="panel-disclosure">
+        <summary>Notas e idioma {{ icon('chevron', 18) }}</summary>
+        <div class="panel-form-grid">
+          <div class="panel-field"><label for="reservation-language">Idioma de contacto</label><select id="reservation-language" name="lang"><option value="es">Español</option><option value="en"{% if request.form.get('lang') == 'en' %} selected{% endif %}>English</option><option value="pt"{% if request.form.get('lang') == 'pt' %} selected{% endif %}>Português</option></select></div>
+          <div class="panel-field panel-field-wide"><label for="reservation-notes">Notas</label><textarea id="reservation-notes" name="notes" rows="2" maxlength="2000">{{ request.form.get('notes', '') }}</textarea></div>
+        </div>
+      </details>
+      <div class="panel-form-footer">
+        {{ payment_options('reservation-payment', true) }}
+        <button class="btn btn-primary" type="submit">Guardar reserva</button>
       </div>
-      <div class="admin-inline-actions justify-end">
-        <button type="button" class="btn btn-sm btn-ghost" onclick="cerrarModalArchivado()">Cancelar</button>
-        <button type="submit" class="btn btn-sm btn-error">Confirmar archivado</button>
+      <p class="panel-field-hint">Si ingresás un correo, le enviaremos el detalle. Si falta el pago, avisale que tiene 24 horas para acreditarlo.</p>
+    </form>
+    {% else %}
+    <p>Agregá un alojamiento activo para poder tomar reservas.</p>
+    <a class="btn btn-primary" href="{{ url_for('admin.camping_services', new='1') }}">Agregar alojamiento</a>
+    {% endif %}
+  </section>
+  {% else %}
+  <search class="panel-list-controls">
+    <form method="post" class="panel-history-search" action="{{ url_for('admin.search_pre_reservations', **filters) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="panel-field">
+        <label for="history-q">Buscar por nombre, teléfono, correo o código</label>
+        <input id="history-q" name="q" type="search" placeholder="Ej. Ana Pereira" value="{{ term }}" maxlength="140" autocomplete="off" spellcheck="false">
+      </div>
+      <button type="submit" class="btn btn-primary">Buscar</button>
+    </form>
+    <nav class="panel-filters" aria-label="Estado de las reservas">
+      {% for key, tab in [('', 'Todas'), ('pendiente', 'Por cobrar'), ('confirmado', 'Por llegar'), ('activo', 'En el camping'), ('completado', 'Finalizadas'), ('expirado', 'Vencidas'), ('archivado_admin', 'Canceladas')] %}
+        <a href="{{ url_for('admin.camping_pre_reservations', **dict(filters, status=key)) }}"{% if status == key %} aria-current="page"{% endif %}>{{ tab }}</a>
+      {% endfor %}
+    </nav>
+    <details class="panel-disclosure"{% if filters.get('start_date') or filters.get('end_date') or filters.get('accommodation') or filters.get('source') %} open{% endif %}>
+      <summary>Fechas, alojamiento y origen {{ icon('chevron', 18) }}</summary>
+      <form method="get" class="panel-form-grid" action="{{ list_url }}">
+        {% for key in ['contact', 'search', 'status', 'departure_date'] if filters.get(key) %}
+        <input type="hidden" name="{{ key }}" value="{{ filters[key] }}">
+        {% endfor %}
+        {{ date_field('filter-start', 'start_date', 'Llegadas desde', filters.get('start_date')) }}
+        {{ date_field('filter-end', 'end_date', 'Llegadas hasta', filters.get('end_date')) }}
+        <div class="panel-field"><label for="filter-accommodation">Alojamiento</label>
+          <select id="filter-accommodation" name="accommodation"><option value="">Todos</option>
+          {% for service in all_services %}<option value="{{ service.id }}"{% if filters.get('accommodation') == service.id %} selected{% endif %}>{{ service.name_es }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="panel-field"><label for="filter-source">Origen</label>
+          <select id="filter-source" name="source"><option value="">Todos</option>
+          {% for key, label in sources.items() %}<option value="{{ key }}"{% if filters.get('source') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="panel-form-buttons"><button class="btn btn-primary" type="submit">Aplicar filtros</button></div>
+      </form>
+    </details>
+    {% if filters.get('departure_date') %}<p>Salidas del {{ filters.departure_date.split('-') | reverse | join('/') }}</p>{% endif %}
+    {% if filters.get('contact') %}<p>Historial con el mismo teléfono o correo. Verificá que se trate de la misma persona.</p>{% endif %}
+    <div class="panel-history-info">
+      <span>{{ pagination.total }} {{ 'reserva' if pagination.total == 1 else 'reservas' }}{% if status == 'pendiente' %} · Próximas a vencer primero{% endif %}</span>
+      {% if filters %}<a class="panel-auth-link" href="{{ list_url }}">Limpiar filtros</a>{% endif %}
+      {% if pagination.total %}<a class="panel-auth-link" href="{{ url_for('admin.export_camping_pre_reservations', **filters) }}">Descargar CSV</a>{% endif %}
+    </div>
+  </search>
+
+  <section aria-label="Historial de reservas" class="panel-reservation-list">
+    {% for item in reservations %}
+      {% set contact_url = url_for('admin.camping_pre_reservations', contact=item.id) %}
+      {% set summary = item.full_name ~ ' · ' ~ item.service.name_es ~ ' · ' ~ item.code ~ (' · Total estimado ' ~ item.total_label if item.total_label else '') %}
+      <article class="panel-reservation-card">
+        <div class="panel-reservation-main">
+          <span class="panel-type-icon">{{ icon('person', 21) }}</span>
+          <div><h2>{{ item.full_name }}</h2><p>{{ item.code }} · {{ sources.get(item.source, item.source) }}</p></div>
+          <span class="panel-status" data-status="{{ item.status }}">{{ states.get(item.status, item.status) }}</span>
+        </div>
+        <div class="panel-stay-summary">
+          <strong>{{ item.service.name_es }} · {{ item.guests }} {{ 'persona' if item.guests == 1 else 'personas' }}</strong>
+          <p class="panel-reservation-dates">{{ icon('calendar', 17) }} {{ item.check_in.strftime('%d/%m/%Y') }} al {{ item.check_out.strftime('%d/%m/%Y') }}</p>
+        </div>
+        {% if item.status == 'pendiente' %}
+        <p class="panel-deadline">{{ icon('clock', 17) }} Vence el {{ local_time(item.expires_at) }}{% if item.total_label %} · {{ item.total_label }}{% endif %}</p>
+        {% elif item.archive_reason %}
+        <p class="panel-history-reason">{{ item.archive_reason }}</p>
+        {% endif %}
+        {% if item.email_state in ['failed', 'pending'] and item.status in ['pendiente', 'confirmado'] %}
+        <p class="panel-history-reason">Correo sin enviar. Contactá a la persona o reenviá el aviso desde Ver datos.</p>
+        {% endif %}
+        {% if expirations[item.id] and not filters.get('contact') %}
+        <a class="panel-contact-alert" href="{{ contact_url }}">{{ 'Hay otra reserva vencida' if expirations[item.id] == 1 else 'Hay ' ~ expirations[item.id] ~ ' reservas vencidas' }} con este teléfono o correo · Ver historial</a>
+        {% endif %}
+        <div class="panel-reservation-actions">
+          <details class="panel-reservation-details">
+            <summary>Ver datos {{ icon('chevron', 16) }}</summary>
+            <dl>
+              <div><dt>Teléfono</dt><dd><a href="tel:{{ item.phone }}">{{ item.phone }}</a></dd></div>
+              {% if item.total_label %}<div><dt>Total estimado</dt><dd>{{ item.total_label }}</dd></div>{% endif %}
+              {% if item.email %}<div><dt>Correo</dt><dd><a href="mailto:{{ item.email }}">{{ item.email }}</a></dd></div>{% endif %}
+              {% if item.created_at %}<div><dt>Creada</dt><dd>{{ local_time(item.created_at) }}</dd></div>{% endif %}
+              {% if item.confirmed_at %}<div><dt>Confirmada</dt><dd>{{ local_time(item.confirmed_at) }} {{ item.confirmed_by or '' }}</dd></div>{% endif %}
+              {% if item.payment_method %}<div><dt>Pago</dt><dd>{{ methods[item.payment_method] }}</dd></div>{% endif %}
+              {% if item.archived_at %}<div><dt>{{ states[item.status] }}</dt><dd>{{ local_time(item.archived_at) }} {{ item.cancelled_by or '' }}</dd></div>{% endif %}
+              {% if item.checked_in_at %}<div><dt>Llegada</dt><dd>{{ local_time(item.checked_in_at) }}</dd></div>{% endif %}
+              {% if item.completed_at %}<div><dt>Salida</dt><dd>{{ local_time(item.completed_at) }}</dd></div>{% endif %}
+              {% if item.notes %}<div><dt>Notas</dt><dd>{{ item.notes }}</dd></div>{% endif %}
+            </dl>
+            <div class="panel-form-buttons">
+              <a class="btn btn-sm btn-ghost" href="{{ contact_url }}">Ver historial</a>
+              {% if item.email and item.status in ['pendiente', 'confirmado'] %}
+              <form method="post" action="{{ url_for('admin.resend_pre_reservation', reservation_id=item.id, **filters) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-ghost">Reenviar correo</button>
+              </form>
+              {% endif %}
+              {% if item.status in ['pendiente', 'confirmado'] %}
+              <button type="button" class="btn btn-sm btn-error btn-outline" data-action-dialog="archive-reservation" data-status="{{ item.status }}" data-summary="{{ summary }}" data-url="{{ url_for('admin.archive_camping_pre_reservation', reservation_id=item.id, **filters) }}">Cancelar reserva</button>
+              {% endif %}
+            </div>
+          </details>
+          {% if item.status == 'pendiente' %}
+            <button class="btn btn-primary" type="button" data-action-dialog="payment" data-summary="{{ summary }}" data-url="{{ url_for('admin.confirm_camping_pre_reservation', reservation_id=item.id, **filters) }}">Confirmar pago</button>
+          {% elif item.status == 'activo' or (item.status == 'confirmado' and item.check_in <= today < item.check_out) %}
+            {% set arrival = item.status == 'confirmado' %}
+            <button type="button" class="btn btn-primary" data-action-dialog="movement" data-summary="{{ summary }}" data-url="{{ url_for('admin.check_in_reservation' if arrival else 'admin.complete_active_reservation', reservation_id=item.id, **filters) }}">{{ 'Registrar llegada' if arrival else 'Registrar salida' }}</button>
+          {% endif %}
+        </div>
+      </article>
+    {% else %}
+    <div class="panel-empty"><span class="panel-type-icon">{{ icon('reservations', 26) }}</span><h2>No hay reservas para mostrar</h2>{% if filters %}<a class="btn btn-ghost" href="{{ list_url }}">Ver todas</a>{% endif %}</div>
+    {% endfor %}
+  </section>
+
+  {% if pagination.pages > 1 %}
+  <nav class="panel-pagination" aria-label="Páginas de reservas">
+    {% if pagination.has_prev %}<a class="btn btn-ghost" href="{{ url_for('admin.camping_pre_reservations', page=pagination.prev_num, **filters) }}">{{ icon('left', 18) }} Anterior</a>{% endif %}
+    <span>Página {{ pagination.page }} de {{ pagination.pages }}</span>
+    {% if pagination.has_next %}<a class="btn btn-ghost" href="{{ url_for('admin.camping_pre_reservations', page=pagination.next_num, **filters) }}">Siguiente {{ icon('right', 18) }}</a>{% endif %}
+  </nav>
+  {% endif %}
+
+  {% for key, title in [('archive-reservation', 'Cancelar reserva'), ('payment', 'Confirmar pago'), ('movement', 'Registrar movimiento')] %}
+  <dialog id="{{ key }}" class="panel-dialog panel-booking-dialog" aria-labelledby="{{ key }}-title">
+    <div class="panel-dialog-heading"><h2 id="{{ key }}-title">{{ title }}</h2></div>
+    <p data-booking-summary></p>
+    <form method="post" class="panel-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if key == 'archive-reservation' %}
+      <input type="hidden" name="expected_status">
+      <div class="panel-field"><label for="archive-reason">Motivo de cancelación</label><textarea id="archive-reason" name="reason" rows="3" required maxlength="1000"></textarea></div>
+      <p>Se liberará el cupo y se conservará el historial.</p>
+      {% elif key == 'payment' %}
+      {{ payment_options('payment-method') }}
+      <p>Confirmá solo si verificaste el comprobante o recibiste el pago.</p>
+      {% endif %}
+      <div class="panel-form-buttons">
+        <button class="btn btn-ghost" type="button" data-dismiss autofocus>Volver</button>
+        <button class="btn {{ 'btn-error' if key == 'archive-reservation' else 'btn-primary' }}" type="submit" data-submit>{{ title }}</button>
       </div>
     </form>
-  </div>
-</div>
-
-<script>
-function abrirModalArchivado(id) {
-    const modal = document.getElementById('modal-archivar');
-    const form = document.getElementById('form-archivar');
-    const reasonInput = document.getElementById('input-reason');
-    form.action = `/admin/camping/pre-reservations/${id}/archive`;
-    reasonInput.value = '';
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-    setTimeout(() => reasonInput.focus(), 0);
-}
-
-function cerrarModalArchivado() {
-    const modal = document.getElementById('modal-archivar');
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-}
-
-document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape') {
-        cerrarModalArchivado();
-    }
-});
-
-document.getElementById('modal-archivar').addEventListener('click', function (event) {
-    if (event.target.id === 'modal-archivar') {
-        cerrarModalArchivado();
-    }
-});
-</script>
+  </dialog>
+  {% endfor %}
+  {% endif %}
 {% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='panel/reservations.js') }}"></script>{% endblock %}

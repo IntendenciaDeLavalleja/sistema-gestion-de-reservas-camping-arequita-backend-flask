@@ -1,8 +1,17 @@
-from flask import render_template
+from datetime import date, timedelta
+
+from flask import render_template, request
 from flask_login import login_required
-from sqlalchemy.orm import joinedload
-from app.models.camping import CampingService, ServiceTestimonial, PreReservation, Suggestion
-from app.services.reservation_service import archive_expired_pre_reservations
+from app.models.camping import PreReservation
+from app.services.reservation_service import (
+    ACTIVE_STATUSES,
+    CONFIRMED_STATUSES,
+    PENDING_STATUSES,
+    utc_now,
+    camping_today,
+    get_camping_availability,
+    parse_calendar_date,
+)
 from . import admin_bp
 
 # Importar todos los componentes de rutas
@@ -23,33 +32,53 @@ from .routes_components import media_cleanup
 @admin_bp.route('/')
 @login_required
 def dashboard():
-    archive_expired_pre_reservations()
+    today = camping_today()
+    try:
+        selected = parse_calendar_date(request.args.get('date', today.isoformat()))
+    except ValueError:
+        selected = today
+    if not today <= selected <= date.max - timedelta(days=7):
+        selected = today
 
-    total_services = CampingService.query.count()
-    featured_services = CampingService.query.filter_by(is_featured=True).count()
-    total_testimonials = ServiceTestimonial.query.count()
-    published_testimonials = ServiceTestimonial.query.filter_by(is_published=True).count()
-    pending_pre_reservations = PreReservation.query.filter_by(status='pendiente')
-    confirmed_pre_reservations = PreReservation.query.filter_by(status='confirmado')
-    active_stays = PreReservation.query.filter_by(status='activo')
-    new_suggestions = Suggestion.query.filter_by(status='nuevo')
+    categories = {'cabin': 'Cabañas', 'camping': 'Parcelas', 'motorhome': 'Motorhomes'}
+    selected_type = request.args.get('type', '')
+    if selected_type not in categories:
+        selected_type = ''
 
-    recent_pre_reservations = PreReservation.query.options(
-        joinedload(PreReservation.service)
-    ).order_by(PreReservation.created_at.desc()).limit(10).all()
+    inventory = get_camping_availability(selected, selected + timedelta(days=1))
+    if selected_type:
+        inventory = [service for service in inventory if service['type'] == selected_type]
 
-    recent_suggestions = Suggestion.query.order_by(Suggestion.created_at.desc()).limit(10).all()
-
+    arrivals = PreReservation.query.filter(
+        PreReservation.check_in == selected, PreReservation.status.in_(CONFIRMED_STATUSES),
+    ).count()
+    departures = PreReservation.query.filter(
+        PreReservation.check_out == selected, PreReservation.status.in_(ACTIVE_STATUSES),
+    ).count()
+    week_start = max(today, selected - timedelta(days=selected.weekday()))
+    pending = PreReservation.query.filter(
+        PreReservation.status.in_(PENDING_STATUSES), PreReservation.expires_at > utc_now(),
+    ).count()
     return render_template(
         'admin/dashboard.html',
-        total_services=total_services,
-        featured_services=featured_services,
-        total_testimonials=total_testimonials,
-        published_testimonials=published_testimonials,
-        pending_pre_reservations=pending_pre_reservations.count(),
-        confirmed_pre_reservations=confirmed_pre_reservations.count(),
-        active_stays=active_stays.count(),
-        new_suggestions=new_suggestions.count(),
-        recent_pre_reservations=recent_pre_reservations,
-        recent_suggestions=recent_suggestions,
+        today=today,
+        selected=selected,
+        previous=selected - timedelta(days=1) if selected > today else None,
+        following=selected + timedelta(days=1),
+        week=[week_start + timedelta(days=offset) for offset in range(7)],
+        weekdays=('Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'),
+        months=('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'),
+        categories=categories,
+        selected_type=selected_type,
+        inventory=inventory,
+        free_units=sum(service['available_units'] for service in inventory),
+        arrivals=arrivals,
+        departures=departures,
+        pending=pending,
     )
+
+
+@admin_bp.route('/opciones')
+@login_required
+def tools():
+    return render_template('admin/tools.html')

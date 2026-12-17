@@ -2,8 +2,8 @@
 
 {% block content %}
 <div class="mb-8">
-  <h1 class="text-3xl font-extrabold tracking-tight text-slate-900">Portadas Hero</h1>
-  <p class="mt-2 text-slate-500">Gestiona las imágenes que aparecen en el carrusel de la página de inicio (Hero).</p>
+  <h1 class="text-3xl font-extrabold tracking-tight text-slate-900">Fotos de portada</h1>
+  <p class="mt-2 text-slate-500">Elegí las fotos que se muestran en la página de inicio.</p>
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
@@ -15,9 +15,9 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
         
         <div>
-          <label class="block mb-2 text-sm font-semibold text-slate-700">Imagen (WEBP)</label>
-          <input type="file" name="hero_image" accept="image/webp" class="file-input file-input-bordered w-full" required />
-          <p class="text-xs text-slate-400 mt-2">Recomendado: 1920x1080px. Solo se acepta formato .webp</p>
+          <label for="hero-photo" class="block mb-2 text-sm font-semibold text-slate-700">Foto JPG, PNG o WebP de hasta 12 MB</label>
+          <input id="hero-photo" type="file" name="hero_image" accept="image/jpeg,image/png,image/webp" class="file-input file-input-bordered w-full" required />
+          <p class="text-xs text-slate-600 mt-2">Para que se vea bien, elegí una foto horizontal.</p>
         </div>
 
         <button type="submit" class="btn btn-primary w-full">
