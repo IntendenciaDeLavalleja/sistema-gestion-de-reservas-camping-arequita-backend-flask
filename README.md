@@ -71,6 +71,8 @@ flask --app app:create_app db current
 
 Si conservás el historial, las pendientes anteriores pasan a un máximo de 24 horas desde el alta. Revisá los vencimientos comunicados y las solicitudes superpuestas antes de migrar.
 
+La comprobación de salud de Docker consulta `GET /ready` para verificar el acceso a la base y las columnas que usa el sistema de reservas.
+
 #### Actualización de Arequita sin reservas anteriores
 
 **La operación elimina el historial completo del camping**, incluidas las reservas activas, futuras y confirmadas. No envía correos de cancelación ni procesa devoluciones. Las cuentas, la auditoría, las fotos, los servicios y los turnos municipales de `reservations` se mantienen. No hace falta modificar los archivos de entorno.

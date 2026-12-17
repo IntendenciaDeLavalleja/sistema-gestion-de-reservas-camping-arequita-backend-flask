@@ -49,9 +49,9 @@ RUN chmod +x /app/entrypoint.sh
 # Expose port
 EXPOSE 5000
 
-# Healthcheck
+# Admitir tráfico solo cuando la base tenga las columnas que usa la reserva.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD curl -f "http://127.0.0.1:${PORT:-5000}/health" || exit 1
+  CMD curl -f "http://127.0.0.1:${PORT:-5000}/ready" || exit 1
 
 # Run entrypoint
 ENTRYPOINT ["/app/entrypoint.sh"]
