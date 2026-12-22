@@ -30,7 +30,7 @@ class TestConfig(Config):
     WTF_CSRF_ENABLED = False
     RATELIMIT_ENABLED = False
     MAIL_DEFAULT_SENDER = 'camping@example.com'
-    PAYMENT_EMAIL = 'comprobantes@example.com'
+    PAYMENT_PHONE = '+598 4440 2503'
     MAIL_SUPPRESS_SEND = True
 
 
@@ -83,12 +83,18 @@ def test_hold_expires_at_exact_deadline_without_cron_and_keeps_history(reception
         response = client.post(WEB, json=PAYLOAD)
         assert response.status_code == 201 and response.json['email_sent']
         assert response.json['expires_at'] == '2030-03-03T02:30:00+00:00'
+        assert response.json['payment_email'] == TestConfig.PAYMENT_EMAIL
+        assert response.json['payment_phone'] == TestConfig.PAYMENT_PHONE
         assert len(messages) == 1
         for body in (messages[0].body, messages[0].html):
-            for text in ('24 horas', '02/03/2030 a las 23:30', 'comprobantes@example.com',
+            for text in ('24 horas', '02/03/2030 a las 23:30', 'Llamá a recepción al +598 4440 2503',
+                         'para consultar dónde realizar el pago',
                          'ventanilla', 'comprobante', response.json['code']):
                 assert text in body
-        assert messages[0].reply_to == 'comprobantes@example.com'
+            assert '@' not in body and 'mailto:' not in body
+        assert 'href="tel:+59844402503"' in messages[0].html
+        assert messages[0].recipients == [PAYLOAD['email']]
+        assert not messages[0].reply_to
     else:
         result = client.post(ADMIN, data={**PAYLOAD, 'source': source, 'email': ''})
         assert result.status_code == 302 and not messages
@@ -109,7 +115,7 @@ def test_hold_expires_at_exact_deadline_without_cron_and_keeps_history(reception
     assert 'otra reserva vencida' in client.get(ADMIN).text
 
 
-@pytest.mark.parametrize('method', ['ventanilla', 'email', 'presencial'])
+@pytest.mark.parametrize('method', ['ventanilla', 'email', 'whatsapp', 'presencial'])
 def test_only_staff_can_confirm_payment_exactly_once(reception, method):
     client, clock, messages = reception
     response = client.post(WEB, json=PAYLOAD)
@@ -120,6 +126,10 @@ def test_only_staff_can_confirm_payment_exactly_once(reception, method):
     assert PreReservation.query.one().status == 'pendiente'
     client.post(f'{ADMIN}/1/confirm', data={'payment_method': method})
     assert len(messages) == 2 and 'Reserva confirmada' in messages[1].subject
+    assert 'dónde realizar el pago' not in messages[1].body
+    if method == 'whatsapp':
+        assert 'Comprobante por WhatsApp' in client.get(ADMIN).text
+        assert 'Comprobante por WhatsApp' in client.get(ADMIN + '/export').text
     clock[0] += timedelta(hours=25)
     client.post(f'{ADMIN}/1/confirm', data={'payment_method': 'email'})
     item = PreReservation.query.one()
@@ -222,7 +232,9 @@ def test_readiness_requires_booking_schema(reception):
 def test_email_language(reception, lang, term):
     client, _, messages = reception
     assert client.post(WEB, json={**PAYLOAD, 'lang': lang}).status_code == 201
-    assert term in messages[0].body and term in messages[0].html
+    for body in (messages[0].body, messages[0].html):
+        assert term in body and TestConfig.PAYMENT_PHONE in body
+        assert '@' not in body and 'mailto:' not in body
 
 
 def test_original_quote_survives_price_changes(reception):

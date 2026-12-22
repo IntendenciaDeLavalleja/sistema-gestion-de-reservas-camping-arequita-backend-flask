@@ -20,6 +20,7 @@ MAX_STAY_NIGHTS = 366
 HOLD_TIME = timedelta(hours=24)
 PAYMENT_METHODS = {
     'email': 'Comprobante por correo',
+    'whatsapp': 'Comprobante por WhatsApp',
     'ventanilla': 'Comprobante en ventanilla',
     'presencial': 'Pago en el camping',
 }

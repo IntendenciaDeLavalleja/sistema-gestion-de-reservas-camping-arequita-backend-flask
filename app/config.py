@@ -42,7 +42,7 @@ class Config:
     MAIL_USERNAME = os.environ.get('MAIL_USERNAME')
     MAIL_PASSWORD = os.environ.get('MAIL_PASSWORD')
     MAIL_DEFAULT_SENDER = os.environ.get('MAIL_DEFAULT_SENDER')
-    PAYMENT_EMAIL = os.environ.get('PAYMENT_EMAIL', '').strip()
+    PAYMENT_EMAIL = os.environ.get('PAYMENT_EMAIL', '').strip() or 'info@campingarequita.uy'
     PAYMENT_PHONE = os.environ.get('PAYMENT_PHONE') or '+598 4440 2503'
 
     # MinIO Config

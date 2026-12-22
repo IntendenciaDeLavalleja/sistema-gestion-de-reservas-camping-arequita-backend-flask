@@ -47,6 +47,11 @@ cp .env.example .env
 
 Editar el archivo `.env` con tus credenciales de base de datos, correo y MinIO.
 
+Para coordinar los pagos de las pre-reservas, configurá estas variables en `.env`.
+
+- `PAYMENT_PHONE` para consultar dónde pagar (por defecto, +598 4440 2503). El correo de pre-reserva dirige al huésped a recepción por teléfono y omite la dirección para comprobantes.
+- `PAYMENT_EMAIL` para recibir comprobantes desde la web (por defecto, info@campingarequita.uy). El portal también permite enviarlos por WhatsApp al +598 92371949.
+
 Variables Redis soportadas:
 
 - `REDIS_URL` (opcional, tiene prioridad si se define).

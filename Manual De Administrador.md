@@ -15,9 +15,9 @@ Una pre-reserva creada el martes a las 15:30 ocupa el cupo hasta el miércoles a
 
 ## Al recibir un pago
 
-1. En **Disponibilidad → Por cobrar** aparecen primero los vencimientos más cercanos de todas las fechas. Revisá esta lista y la casilla de comprobantes durante el turno.
-2. Buscá por código y verificá el titular, las fechas, el alojamiento, el importe y la acreditación. Si el comprobante llegó por correo, verificá el pago antes de marcarlo. Recibir el mensaje por sí solo no confirma la reserva.
-3. Tocá **Confirmar pago**. Elegí **Comprobante por correo**, **Comprobante en ventanilla** o **Pago en el camping** y confirmá. Se registra quién lo verificó y cuándo.
+1. En **Disponibilidad → Por cobrar** aparecen primero los vencimientos más cercanos de todas las fechas. Durante el turno revisá la lista, la casilla de comprobantes y el WhatsApp del camping (+598 92371949).
+2. Buscá por código y verificá el titular, las fechas, el alojamiento, el importe y la acreditación. Recibir el comprobante por correo o WhatsApp no confirma automáticamente la reserva.
+3. Tocá **Confirmar pago**. Elegí **Comprobante por correo**, **Comprobante por WhatsApp**, **Comprobante en ventanilla** o **Pago en el camping** y confirmá. Se registra quién lo verificó y cuándo.
 4. Si la reserva ya venció, consultá la disponibilidad de nuevo. Si el cliente ya pagó, avisá a la persona responsable antes de prometerle un lugar o pedirle que vuelva a pagar.
 
 Si aparece **Correo sin enviar**, abrí **Ver datos → Reenviar correo** o llamá al huésped. Reenviar el mensaje conserva el vencimiento original.

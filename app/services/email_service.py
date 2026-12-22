@@ -72,11 +72,10 @@ def send_camping_pre_reservation_email(reservation):
     sent = False
     try:
         phone = current_app.config['PAYMENT_PHONE']
-        inbox = current_app.config.get('PAYMENT_EMAIL')
-        greeting, title, stay, instructions, contact = booking_message(reservation, phone, inbox)
+        greeting, title, stay, instructions, contact = booking_message(reservation, phone)
         message = Message(
             f'[Camping Arequita] {title} · {reservation.code}',
-            recipients=[reservation.email], reply_to=inbox or None,
+            recipients=[reservation.email],
             body=f'{title} · {reservation.code}\n{stay}\n\n{instructions}\n\n{contact} · {phone}',
             html=render_template('emails/camping_pre_reservation.html', reservation=reservation, title=title,
                                  stay=stay, instructions=instructions, phone=phone,

@@ -215,7 +215,7 @@ def create_pre_reservation():
         'expires_at': reservation.expires_at.replace(tzinfo=UTC).isoformat(),
         'email_sent': sent,
         'payment_phone': current_app.config['PAYMENT_PHONE'],
-        'payment_email': current_app.config.get('PAYMENT_EMAIL') or None,
+        'payment_email': current_app.config['PAYMENT_EMAIL'],
         'estimated_total': reservation.estimated_total,
         'currency': reservation.quoted_currency,
     }), 201 if created else 200
