@@ -1,0 +1,115 @@
+{% extends 'admin/_occupancy.html' %}
+{% from 'admin/_icons.html' import icon %}
+{% block report %}
+  {% set list_endpoint = 'admin.camping_pre_reservations' %}
+  <p role="status" id="occupancy-status"></p>
+  <div id="occupancy-live">
+    {% set today = local.date().isoformat() %}
+    <div class="occ-top">
+      <section class="occ-card occ-census" aria-labelledby="occ-title">
+        <div class="occ-line">
+          <h2 id="occ-title">Personas dentro</h2>
+          <a class="occ-update" href="{{ url_for('admin.occupancy') }}">{{ icon('refresh', 16) }} Actualizar</a>
+        </div>
+        <div class="occ-breakdown">
+          <div class="occ-ring">
+            <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke-width="7">
+              <circle cx="50" cy="50" r="46" stroke="#385749"/>
+              {% set arc = namespace(offset=0) %}
+              {% for key, group in groups.items() if group.people %}
+                {% set size = 100 * group.people / total.people %}
+                <circle cx="50" cy="50" r="46" pathLength="100" data-kind="{{ key }}"
+                        stroke="var(--slice)" stroke-dasharray="{{ size }} 100" stroke-dashoffset="{{ -arc.offset }}"/>
+                {% set arc.offset = arc.offset + size %}
+              {% endfor %}
+            </svg>
+            <div><strong id="occupancy-total">{{ total.people }}</strong>
+              <span>{{ total.stays }} {{ 'estadía activa' if total.stays == 1 else 'estadías activas' }}</span>
+            </div>
+          </div>
+          <ul class="occ-legend">
+            {% for key, group in groups.items() %}
+              <li data-kind="{{ key }}">
+                {{ icon(key if key != 'other' else 'pin', 23) }}
+                <span>{{ categories[key] }}<small>{{ group.stays }} {{ 'unidad' if group.stays == 1 else 'unidades' }}</small></span>
+                <strong data-people="{{ key }}">{{ group.people }}</strong>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div class="occ-line occ-time">
+          <time datetime="{{ local.isoformat() }}">Al {{ local.strftime('%d/%m/%Y a las %H:%M') }} (Uruguay)</time>
+          <a href="{{ url_for(list_endpoint, status='activo', occupancy=1) }}">Ver estadías {{ icon('right', 16) }}</a>
+        </div>
+      </section>
+      <section class="occ-card occ-today" aria-labelledby="occ-today-title">
+        <div class="occ-line"><h2 id="occ-today-title">Hoy en recepción</h2><span>Personas</span></div>
+        <div class="occ-line occ-movement"><span class="panel-type-icon">{{ icon('enter', 20) }}</span> Ingresaron <strong>{{ arrivals }}</strong></div>
+        <div class="occ-line occ-movement"><span class="panel-type-icon" data-kind="motorhome">{{ icon('logout', 20) }}</span> Salieron <strong>{{ departures }}</strong></div>
+        <a class="occ-line occ-movement" href="{{ url_for(list_endpoint, status='confirmado', start_date=today, end_date=today, occupancy=1) }}">
+          <span class="panel-type-icon" data-kind="camping">{{ icon('clock', 20) }}</span> Faltan por llegar <strong>{{ expected }}</strong>{{ icon('right', 16) }}
+        </a>
+        <a class="occ-line occ-movement" href="{{ url_for(list_endpoint, status='activo', departure_date=today, occupancy=1) }}">
+          <span class="panel-type-icon" data-kind="camping">{{ icon('calendar', 20) }}</span> Salen hoy <strong>{{ total.due }}</strong>{{ icon('right', 16) }}
+        </a>
+      </section>
+    </div>
+    {% if total.overdue %}
+      <div class="occ-notice">
+        <strong>Revisá las salidas.</strong> {{ total.overdue }} {{ 'persona sigue' if total.overdue == 1 else 'personas siguen' }} en el conteo con fecha de salida anterior a hoy.
+        <div class="occ-overdue-links">
+          {% for due_date, people in overdue_dates %}
+            <a href="{{ url_for(list_endpoint, status='activo', departure_date=due_date.isoformat(), occupancy=1) }}">
+              <span class="sr-only">Ver estadías con salida prevista el </span>{{ due_date.strftime('%d/%m/%Y') }} · {{ people }} {{ 'persona' if people == 1 else 'personas' }} {{ icon('right', 16) }}
+            </a>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+    {{ late_notice(late_departures) }}
+    {% if undated %}
+      <p class="occ-notice">El total incluye {{ undated }} {{ 'persona sin hora de ingreso registrada' if undated == 1 else 'personas sin hora de ingreso registrada' }}. El historial solo incluye estadías con horarios verificables.</p>
+    {% endif %}
+    <section aria-labelledby="occ-services">
+      <div class="panel-section-heading">
+        <div><h2 id="occ-services">Por alojamiento</h2>
+          <p>Se cuenta a cada grupo desde que recepción registra la llegada hasta que se cierra la estadía.</p>
+        </div>
+      </div>
+      {% if services %}
+        <div class="panel-data-region panel-accounts-region" tabindex="0" role="region" aria-labelledby="occ-services">
+          <table class="panel-data-table panel-accounts occ-table">
+            <caption class="sr-only">Personas presentes y salidas previstas por alojamiento</caption>
+            <thead><tr>
+              <th scope="col">Alojamiento</th><th scope="col">Estadías</th>
+              <th scope="col">Personas dentro</th><th scope="col">Salen hoy</th><th scope="col">Reservas</th>
+            </tr></thead>
+            <tbody>
+              {% for item in services %}
+                {% set key = category(item.service_type) %}
+                <tr>
+                  <th scope="row">
+                    <span class="occ-service">{{ icon(key if key != 'other' else 'pin', 20) }} {{ item.name_es }}</span>
+                    {% if item.overdue %}<small class="occ-late">{{ item.overdue }} con salida atrasada</small>{% endif %}
+                  </th>
+                  <td data-label="Estadías">{{ item.stays }}</td>
+                  <td data-label="Personas dentro"><span class="occ-share"><strong>{{ item.people }}</strong>
+                    <progress aria-label="Personas en {{ item.name_es }} sobre el total del camping" max="{{ total.people or 1 }}" value="{{ item.people }}"></progress>
+                  </span></td>
+                  <td data-label="Salen hoy">{{ item.due }}</td>
+                  <td data-label="Reservas"><a class="occ-action" href="{{ url_for(list_endpoint, status='activo', accommodation=item.id, occupancy=1) }}">Ver estadías <span class="sr-only">de {{ item.name_es }}</span>{{ icon('right', 16) }}</a></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="occ-card occ-empty">{{ icon('people', 27) }}
+          <h3>No hay estadías activas</h3>
+          <a href="{{ url_for(list_endpoint, status='confirmado', occupancy=1) }}">Ver reservas confirmadas</a>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='panel/occupancy.js') }}"></script>{% endblock %}

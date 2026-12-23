@@ -103,7 +103,7 @@
     <details class="panel-disclosure"{% if filters.get('start_date') or filters.get('end_date') or filters.get('accommodation') or filters.get('source') %} open{% endif %}>
       <summary>Fechas, alojamiento y origen {{ icon('chevron', 18) }}</summary>
       <form method="get" class="panel-form-grid" action="{{ list_url }}">
-        {% for key in ['contact', 'search', 'status', 'departure_date'] if filters.get(key) %}
+        {% for key in ['contact', 'search', 'status', 'departure_date', 'occupancy'] if filters.get(key) %}
         <input type="hidden" name="{{ key }}" value="{{ filters[key] }}">
         {% endfor %}
         {{ date_field('filter-start', 'start_date', 'Llegadas desde', filters.get('start_date')) }}
@@ -124,6 +124,7 @@
     {% if filters.get('departure_date') %}<p>Salidas del {{ filters.departure_date.split('-') | reverse | join('/') }}</p>{% endif %}
     {% if filters.get('contact') %}<p>Historial con el mismo teléfono o correo. Verificá que se trate de la misma persona.</p>{% endif %}
     <div class="panel-history-info">
+      {% if filters.get('occupancy') %}<a class="panel-auth-link" href="{{ url_for('admin.occupancy') }}">Volver a Ocupación</a>{% endif %}
       <span>{{ pagination.total }} {{ 'reserva' if pagination.total == 1 else 'reservas' }}{% if status == 'pendiente' %} · Próximas a vencer primero{% endif %}</span>
       {% if filters %}<a class="panel-auth-link" href="{{ list_url }}">Limpiar filtros</a>{% endif %}
       {% if pagination.total %}<a class="panel-auth-link" href="{{ url_for('admin.export_camping_pre_reservations', **filters) }}">Descargar CSV</a>{% endif %}

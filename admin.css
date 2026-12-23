@@ -54,7 +54,14 @@
 .panel-brand strong, .panel-brand small { display: block; line-height: 1.1; }
 .panel-brand strong { font-size: 1.25rem; font-weight: 800; letter-spacing: -.04em; }
 .panel-brand small { margin-top: .22rem; color: var(--panel-muted); font-size: .75rem; font-weight: 600; }
-.panel-navigation { display: grid; grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
+.panel-navigation { display: grid; grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; }
+.panel-nav-short { display: none; }
+@media (max-width: 40rem) {
+  .panel-navigation { grid-template-columns: .8fr 1fr 1.16fr 1fr .72fr; gap: .1rem; }
+  .panel-nav-full { display: none; }
+  .panel-nav-short { display: inline; }
+  .panel-navigation a { overflow-wrap: anywhere; }
+}
 .panel-navigation a { display: flex; min-height: 3.6rem; flex-direction: column; justify-content: center; align-items: center; gap: .2rem; padding: .35rem .2rem; border-radius: .7rem .7rem 0 0; color: var(--panel-muted); text-align: center; font-size: clamp(.66rem, 2.9vw, .87rem); font-weight: 700; }
 .panel-navigation a:hover { background: var(--panel-bg); color: var(--panel-ink); }
 .panel-navigation a[aria-current] { background: var(--panel-tint); color: var(--panel-dark); box-shadow: inset 0 -3px var(--panel-green); }

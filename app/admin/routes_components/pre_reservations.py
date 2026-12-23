@@ -12,6 +12,7 @@ from sqlalchemy.orm import joinedload
 from app.extensions import db
 from app.models.camping import CampingService, PreReservation
 from app.services.email_service import send_camping_pre_reservation_email
+from app.services.occupancy import active_stay
 from app.services.reservation_service import (
     ACTIVE_STATUSES, CONFIRMED_STATUSES, PAYMENT_METHODS, PENDING_STATUSES, StayUnavailable,
     archive_expired_pre_reservations, camping_today, confirm_pre_reservation, create_booking,
@@ -39,6 +40,8 @@ def _filters():
     for key, options in [('status', STATES), ('source', SOURCES)]:
         if request.args.get(key) in options:
             filters[key] = request.args[key]
+    if request.args.get('occupancy') == '1' and filters.get('status') in ('activo', 'confirmado'):
+        filters['occupancy'] = '1'
     for key in ('contact', 'accommodation'):
         if request.args.get(key, type=int):
             filters[key] = request.args.get(key, type=int)
@@ -76,8 +79,14 @@ def _contact_match(booking):
 
 def _history(filters):
     query = PreReservation.query.options(joinedload(PreReservation.service))
-    if 'status' in filters:
-        query = query.filter_by(status=filters['status'])
+    if filters.get('occupancy'):
+        # Consultar o exportar el detalle del conteo no debe cerrar las estadías que se van a revisar.
+        condition = active_stay(utc_now()) if filters['status'] == 'activo' else PreReservation.status.in_(CONFIRMED_STATUSES)
+        query = query.filter(condition)
+    else:
+        archive_expired_pre_reservations()
+        if 'status' in filters:
+            query = query.filter_by(status=filters['status'])
     if 'source' in filters:
         query = query.filter_by(source=filters['source'])
     if 'accommodation' in filters:
@@ -184,7 +193,6 @@ def camping_pre_reservations():
         if response:
             return response
 
-    archive_expired_pre_reservations()
     filters = _filters()
     query = _history(filters)
     if 'search' in filters and filters['search'] != session.get('search_key'):
@@ -214,7 +222,6 @@ def camping_pre_reservations():
 @admin_bp.get('/camping/pre-reservations/export')
 @login_required
 def export_camping_pre_reservations():
-    archive_expired_pre_reservations()
     rows = _history(_filters()).order_by(PreReservation.created_at.desc(), PreReservation.id.desc())
     output = io.StringIO()
     output.write('\ufeff')

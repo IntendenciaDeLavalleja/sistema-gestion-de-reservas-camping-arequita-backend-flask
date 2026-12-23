@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% from 'admin/_icons.html' import icon %}
+{% macro late_notice(people) %}
+  {% if people %}
+    <p class="occ-notice"><strong>Salida registrada fuera de fecha.</strong>
+      En las salidas se {{ 'incluye 1 persona cuya estadía se cerró' if people == 1 else 'incluyen ' ~ people ~ ' personas cuyas estadías se cerraron' }} después del día previsto.
+      El cierre puede ser automático y diferir de la hora de salida real.
+    </p>
+  {% endif %}
+{% endmacro %}
+{% block title %}Ocupación{% if request.endpoint == 'admin.occupancy_history_view' %} histórica{% endif %}{% endblock %}
+{% block page_styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='panel/occupancy.css') }}">
+{% endblock %}
+{% block content %}
+  <div class="panel-heading occ-heading">
+    <h1>Ocupación</h1>
+    <nav aria-label="Vista de ocupación" class="occ-switch">
+      {% for endpoint, symbol, text in [('admin.occupancy', 'people', 'Ahora'), ('admin.occupancy_history_view', 'chart', 'Historial')] %}
+        <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ icon(symbol, 18) }} {{ text }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  {% block report %}{% endblock %}
+{% endblock %}

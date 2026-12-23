@@ -11,6 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='admin/panel.css') }}">
+  {% block page_styles %}{% endblock %}
 </head>
 <body class="panel-body">
   {% if current_user.is_authenticated %}
@@ -24,16 +25,21 @@
     {% set availability_page = current_page == 'admin.dashboard' %}
     {% set reservation_page = 'pre_reservation' in current_page or 'active_reservation' in current_page or current_page == 'admin.check_in_reservation' %}
     {% set accommodation_page = 'camping_service' in current_page or 'service_image' in current_page %}
+    {% set occupancy_page = current_page in ('admin.occupancy', 'admin.occupancy_history_view') %}
     {% set navigation = [
       ('admin.dashboard', 'calendar', 'Disponibilidad', availability_page),
       ('admin.camping_pre_reservations', 'reservations', 'Reservas', reservation_page),
+      ('admin.occupancy', 'people', 'Ocupación', occupancy_page),
       ('admin.camping_services', 'cabin', 'Alojamientos', accommodation_page),
-      ('admin.tools', 'tools', 'Más opciones', not (availability_page or reservation_page or accommodation_page))
+      ('admin.tools', 'tools', 'Más opciones', not (availability_page or reservation_page or occupancy_page or accommodation_page))
     ] %}
     <nav class="panel-navigation" aria-label="Menú principal">
       {% for endpoint, symbol, label, active in navigation %}
         <a href="{{ url_for(endpoint) }}"{% if active %} aria-current="{{ 'page' if endpoint == current_page else 'location' }}"{% endif %}>
-          {{ icon(symbol, 20) }}<span>{{ label }}</span>
+          {{ icon(symbol, 20) }}
+          {% set short = {'calendar': 'Cupos', 'cabin': 'Unidades', 'tools': 'Más'}.get(symbol) %}
+          <span{% if short %} class="panel-nav-full"{% endif %}>{{ label }}</span>
+          {% if short %}<span class="panel-nav-short">{{ short }}</span>{% endif %}
         </a>
       {% endfor %}
     </nav>

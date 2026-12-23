@@ -33,6 +33,22 @@ Si aparece **Correo sin enviar**, abrí **Ver datos → Reenviar correo** o llam
 
 Desde **Disponibilidad** elegí el día y entrá en **Llegadas** o **Salidas**. Usá **Registrar llegada** cuando la persona ingrese y **Registrar salida** cuando se retire. La noche correspondiente al día de salida ya queda disponible para otra persona.
 
+## Contar personas dentro del camping
+
+Abrí **Ocupación → Ahora**. El número central suma las personas de las estadías activas. Si llegan cuatro personas a una parcela y dos a una cabaña, el panel muestra seis personas y dos estadías. El conteo incluye alojamientos que se hayan ocultado en la web.
+
+- Registrá la llegada y la salida de cada grupo en **Reservas**. El panel cuenta al grupo completo según la cantidad de huéspedes de la reserva. Las visitas sin reserva y las salidas momentáneas no quedan registradas.
+- **Faltan por llegar** muestra las personas con reserva confirmada para hoy que aún no ingresaron. **Salen hoy** muestra las que tienen salida prevista para hoy y siguen dentro. Tocá cualquiera de las dos filas para abrir las reservas.
+- Si aparece una salida atrasada, tocá la fecha del aviso para ver las estadías correspondientes y verificá con recepción si el grupo ya se retiró. Sigue sumando hasta que se cierre la estadía. Consultar ese detalle desde **Ocupación** no cierra estadías.
+- El listado habitual de **Reservas**, su exportación y la tarea de vencimientos pueden cerrar automáticamente estadías de días anteriores. Si el cierre se registró después del día previsto, el informe lo advierte. La fecha y hora de cierre pueden diferir de la salida real.
+- Revisá la hora del conteo. Se actualiza cada minuto con la página visible. También podés tocar **Actualizar**.
+
+En **Ocupación → Historial**, elegí un día o un período de hasta 366 días y filtrá por categoría o alojamiento. Tocá **Consultar**. **Descargar CSV** guarda el detalle diario de la consulta aplicada sin datos de contacto.
+
+El **pico** es la mayor cantidad de personas presentes al mismo tiempo y se indica la primera hora en que se alcanzó. El **cierre** muestra cuántas seguían dentro al terminar cada día. Para hoy se toma la hora de la consulta. Todos los horarios son de Uruguay.
+
+El historial se reconstruye con los movimientos registrados, sin usar las fechas previstas para estimar la presencia. Las estadías sin horarios verificables se señalan aparte. Los días en cero indican que no consta presencia en el sistema. Los libros en papel aún no importados quedan fuera.
+
 ## Cambiar alojamiento, tarifas y fotos
 
 En **Alojamientos → Editar** podés cambiar el nombre, la descripción, el precio por noche y las plazas.

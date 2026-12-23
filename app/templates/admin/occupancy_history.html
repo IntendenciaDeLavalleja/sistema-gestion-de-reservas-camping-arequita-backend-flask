@@ -1,0 +1,117 @@
+{% extends 'admin/_occupancy.html' %}
+{% from 'admin/_icons.html' import icon %}
+{% block report %}
+  {% set history = 'admin.occupancy_history_view' %}
+  <form method="get" action="{{ url_for(history) }}" class="occ-card occ-query" aria-label="Consultar ocupación histórica">
+    <nav class="panel-filters" aria-label="Períodos frecuentes">
+      {% for name, first, last in presets %}
+        <a href="{{ url_for(history, date_from=first.isoformat(), date_to=last.isoformat(), scope=scope) }}"
+           {% if start == first.isoformat() and end == last.isoformat() %}aria-current="true"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </nav>
+    <div class="occ-fields">
+      {% for field, label, value in [('date_from', 'Desde', start), ('date_to', 'Hasta', end)] %}
+        <div class="panel-field">
+          <label for="occ-{{ field }}">{{ label }}</label>
+          <input type="date" name="{{ field }}" id="occ-{{ field }}" value="{{ value }}" max="{{ today.isoformat() }}" min="1000-01-01" required>
+        </div>
+      {% endfor %}
+      <div class="panel-field">
+        <label for="occ-scope">Alojamiento</label>
+        <select id="occ-scope" name="scope">
+          <option value="">Todo el camping</option>
+          <optgroup label="Por categoría">
+            {% for key, text in categories.items() %}<option value="{{ key }}"{% if scope == key %} selected{% endif %}>{{ text }}</option>{% endfor %}
+          </optgroup>
+          <optgroup label="Por alojamiento">
+            {% for service in services %}<option value="{{ service.id }}"{% if scope == service.id|string %} selected{% endif %}>{{ service.name_es }}</option>{% endfor %}
+          </optgroup>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Consultar</button>
+    </div>
+    {% if error %}<p class="occ-notice" role="alert">{{ error }} <a href="{{ url_for(history) }}">Restablecer filtros</a></p>{% endif %}
+  </form>
+  {% if not error %}
+    {% set partial = days[-1].day == today %}
+    {% set cutoff = 'Hasta las ' ~ local.strftime('%H:%M') ~ ' de hoy' if partial else 'Al cierre' %}
+    <div class="panel-section-heading occ-section">
+      <div>
+        <h2 id="period-title">{{ label }}</h2>
+        <p>{{ days[0].day.strftime('%d/%m/%Y') }}{% if days|length > 1 %} al {{ days[-1].day.strftime('%d/%m/%Y') }}{% endif %}{% if partial %} hasta las {{ local.strftime('%H:%M') }}{% endif %} (Uruguay)</p>
+      </div>
+      <a class="btn btn-ghost" href="{{ url_for(history, date_from=start, date_to=end, scope=scope, format='csv') }}">{{ icon('download', 17) }} Descargar CSV</a>
+    </div>
+    {% if skipped %}
+      <p class="occ-notice" role="status">Se {{ 'excluyó 1 estadía' if skipped == 1 else 'excluyeron ' ~ skipped ~ ' estadías' }} con horarios faltantes o inconsistentes. Las cifras pueden ser parciales.</p>
+    {% endif %}
+    {{ late_notice(late_departures) }}
+    <section class="occ-card occ-report" aria-labelledby="period-title">
+      <dl class="occ-kpis">
+        <div><dt>Pico simultáneo</dt><dd>{{ peak.peak }}{% if peak.peak_at and days|length == 1 %} <small>a las {{ peak.peak_at.strftime('%H:%M') }}</small>{% endif %}</dd></div>
+        <div><dt>Ingresaron</dt><dd>{{ arrivals }}</dd></div>
+        <div><dt>Salieron</dt><dd>{{ departures }}</dd></div>
+        <div><dt>{{ 'Dentro ahora' if partial else 'Al cierre final' }}</dt><dd>{{ days[-1].closing }}</dd></div>
+      </dl>
+      {% if peak.peak %}
+        {% if days|length > 1 %}
+          <figure class="occ-figure">
+            <figcaption>
+              <strong>Máximo de personas por {{ 'día' if days|length <= 31 else ('semana' if days|length <= 120 else 'mes') }}</strong>
+              <span>Pico de {{ peak.peak }} el {{ peak.peak_at.strftime('%d/%m/%Y a las %H:%M') }}</span>
+            </figcaption>
+            <div class="occ-chart{% if peaks|length > 10 %} occ-dense{% endif %}" aria-hidden="true">
+              {% for bar in peaks %}
+                <div class="occ-column{% if bar.peak == peak.peak %} occ-max{% endif %}" title="{{ bar.peak_at.strftime('%d/%m/%Y a las %H:%M') if bar.peak_at else bar.day.strftime('%d/%m/%Y') }} · {{ bar.peak }} personas">
+                  <div class="occ-rail">
+                    {% if bar.peak %}<span style="height: {{ 100 * bar.peak / peak.peak }}%"><b>{{ bar.peak }}</b></span>{% endif %}
+                  </div>
+                  <small>{{ bar.day.strftime('%d/%m') if days|length <= 120 else bar.day.strftime('%m/%y') }}</small>
+                </div>
+              {% endfor %}
+            </div>
+          </figure>
+        {% endif %}
+      {% else %}
+        <p class="occ-blank">No hay estadías con presencia registrada durante este período.</p>
+      {% endif %}
+    </section>
+    <section aria-labelledby="daily-title">
+      <div class="panel-section-heading">
+        <div><h2 id="daily-title">Detalle diario</h2>
+          <p>El pico es la mayor cantidad de personas presentes al mismo tiempo. El cierre cuenta a quienes seguían dentro al terminar el día{% if partial %} o al momento de esta consulta{% endif %}.</p>
+        </div>
+      </div>
+      <div class="panel-data-region occ-days" tabindex="0" role="region" aria-labelledby="daily-title">
+        <table class="panel-data-table occ-table">
+          <caption class="sr-only">Movimientos y personas dentro por día. El desglose por categoría corresponde al cierre.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Fecha</th>
+              <th scope="col">Ingresaron</th><th scope="col">Salieron</th>
+              <th scope="col">Pico</th><th scope="col">Al cierre</th>
+              {% if not scope %}{% for text in categories.values() %}<th scope="col">{{ text }} al cierre</th>{% endfor %}{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for day in days|reverse %}
+              <tr>
+                <th scope="row"><time datetime="{{ day.day.isoformat() }}">{{ day.day.strftime('%d/%m/%Y') }}</time>
+                  {% if day.day == today %}<small>{{ cutoff }}</small>{% endif %}
+                </th>
+                <td data-label="Ingresaron">{{ day.arrivals }}</td><td data-label="Salieron">{{ day.departures }}</td>
+                <td data-label="Pico"><strong>{{ day.peak }}</strong>{% if day.peak_at %}<small>{{ day.peak_at.strftime('%H:%M') }}</small>{% endif %}</td>
+                <td data-label="{{ 'Al corte' if day.day == today else 'Al cierre' }}">{{ day.closing }}</td>
+                {% if not scope %}
+                  {% for key, text in categories.items() %}
+                    <td data-label="{{ text }} al cierre">{{ day.by_type.get(key, 0) }}</td>
+                  {% endfor %}
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}
