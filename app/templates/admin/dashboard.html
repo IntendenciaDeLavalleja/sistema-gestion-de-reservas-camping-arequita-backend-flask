@@ -93,7 +93,7 @@
       <h2 id="day-tasks-title">En recepción</h2>
       <a href="{{ url_for('admin.camping_pre_reservations', status='pendiente') }}">
         <span class="panel-type-icon" data-kind="camping">{{ icon('clock', 21) }}</span>
-        <span><strong>Por cobrar</strong><small>Todas las fechas · 24 h</small></span><b>{{ pending }}</b>
+        <span><strong>Por cobrar</strong><small>Todas las fechas</small></span><b>{{ pending }}</b>
       </a>
       <a href="{{ url_for('admin.camping_pre_reservations', status='confirmado', start_date=selected.isoformat(), end_date=selected.isoformat()) }}">
         <span class="panel-type-icon" data-kind="cabin">{{ icon('reservations', 21) }}</span>

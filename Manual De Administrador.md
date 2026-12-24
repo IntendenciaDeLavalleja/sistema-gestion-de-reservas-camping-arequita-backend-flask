@@ -9,9 +9,17 @@ Cada persona entra con su propio correo, contraseña y código de verificación.
 3. Revisá la salida y la cantidad de personas. El panel calcula si hay lugar para **todas las noches** y muestra el total estimado. Una reserva ocupa una unidad. Para dos cabañas se cargan dos reservas.
 4. Anotá nombre y teléfono. El correo es opcional en recepción. Si la persona lo proporciona, le llegará el detalle.
 5. Si todavía no pagó, dejá **Pendiente**. Si ya verificaste el pago, elegí cómo lo acreditó. Tocá **Guardar reserva** una sola vez.
-6. Leé a la persona su código, las fechas y, si falta el pago, la hora de vencimiento. Todas las horas corresponden a Uruguay.
+6. Leé a la persona su código, las fechas y, si falta el pago, el vencimiento que muestra el panel. Si figura **Sin vencimiento automático**, explicale que el pago sigue pendiente. Todas las horas corresponden a Uruguay.
 
-Una pre-reserva creada el martes a las 15:30 ocupa el cupo hasta el miércoles a las 15:30. Si no se confirmó el pago, el lugar vuelve a quedar libre y el registro pasa a **Vencidas**. No hay que sumar unidades a mano.
+## Plazos de reservas
+
+Abrí **Reservas → Plazos de reservas** o **Más opciones → Plazos de reservas**. Los administradores y superadministradores pueden cambiar los dos ajustes por separado. Revisá la vista previa y tocá **Guardar cambios**.
+
+- **Por horas** retiene el cupo desde la creación de cada pre-reserva. Con el valor inicial de 24 horas, una pre-reserva creada el martes a las 15:30 vence el miércoles a las 15:30. Si recepción no confirmó el pago a tiempo, el cupo se libera y el registro pasa a **Vencidas**.
+- **Sin vencimiento** conserva las pendientes de pago sin liberarlas automáticamente. Revisá **Por cobrar** durante cada turno. Si alguien desiste, cancelá su pre-reserva con el motivo correspondiente para liberar el cupo.
+- **Calendario web** empieza sin límite de anticipación. En **Limitar meses**, ingresá 0 para abrir solo lo que queda de este mes. Si estamos en diciembre y elegís 2, se habilitan también enero y febrero. El 1.º de marzo se admite únicamente como salida. Cada primero de mes se abre otro mes automáticamente. Las altas por teléfono y ventanilla siguen disponibles para fechas posteriores, sujetas a los cupos habituales.
+
+Cada cambio se registra en la auditoría y se aplica a las nuevas solicitudes. Las anteriores conservan el plazo original, incluso al reenviar el correo o cambiar el calendario. Si alguien modificó las condiciones mientras completabas un formulario, revisá los valores nuevos antes de volver a guardar.
 
 ## Al recibir un pago
 

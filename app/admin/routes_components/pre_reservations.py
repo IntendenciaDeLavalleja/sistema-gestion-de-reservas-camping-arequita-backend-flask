@@ -11,6 +11,7 @@ from sqlalchemy.orm import joinedload
 
 from app.extensions import db
 from app.models.camping import CampingService, PreReservation
+from app.models.booking_policy import BookingPolicy
 from app.services.email_service import send_camping_pre_reservation_email
 from app.services.occupancy import active_stay
 from app.services.reservation_service import (
@@ -165,14 +166,19 @@ def _create():
             check_out=parse_calendar_date(form['check_out']), notes=form.get('notes', '').strip(),
             lang=form['lang'] if form.get('lang') in ('es', 'en', 'pt') else 'es',
             source=source, request_id=form.get('request_id'),
+            expected_policy_version=form.get('expected_policy_version'),
             method=form.get('payment_method', '') if status == 'confirmado' else None,
             operator=current_user.username,
         )
         if created:
             log_activity('PRE_RESERVATION_CREATE_ADMIN', f'{booking.code} · {source} · {booking.payment_method or status}')
             _notify(booking)
-        message = ('Pago confirmado.' if booking.confirmed_at else
-                   f'Cupo guardado hasta el {local_time(booking.expires_at)}. Confirmá el pago antes de esa hora.')
+        if booking.confirmed_at:
+            message = 'Pago confirmado.'
+        elif booking.payment_deadline:
+            message = f'Cupo guardado hasta el {local_time(booking.payment_deadline)}. Confirmá el pago antes de esa hora.'
+        else:
+            message = 'Cupo guardado sin vencimiento automático. Queda pendiente el pago.'
         flash(f'{booking.code} · {message}', 'success')
         return redirect(url_for(LIST))
     except (LookupError, ValueError, StayUnavailable) as error:
@@ -209,6 +215,7 @@ def camping_pre_reservations():
         check_in = check_out = ''
     return render_template(
         'admin/camping_pre_reservations.html', reservations=pagination.items, pagination=pagination,
+        policy=BookingPolicy.load(),
         filters=filters, term=session.get('reservation_search', '') if filters.get('search') == session.get('search_key') else '',
         states=STATES, sources=SOURCES, methods=PAYMENT_METHODS, local_time=local_time, today=camping_today(),
         expirations=_prior_expirations(pagination.items), all_services=services,
@@ -233,7 +240,8 @@ def export_camping_pre_reservations():
         writer.writerow(map(csv_cell, [
             item.code, item.service.name_es, SOURCES.get(item.source, item.source), item.full_name, item.email,
             item.phone, item.guests, item.check_in, item.check_out, STATES.get(item.status, item.status),
-            local_time(item.created_at) if item.created_at else '', local_time(item.expires_at),
+            local_time(item.created_at) if item.created_at else '',
+            local_time(item.payment_deadline) if item.payment_deadline else 'Sin vencimiento automático',
             PAYMENT_METHODS.get(item.payment_method, ''), item.confirmed_by,
             local_time(item.confirmed_at) if item.confirmed_at else '', item.cancelled_by, item.archive_reason,
             local_time(item.archived_at or item.completed_at) if item.archived_at or item.completed_at else '',

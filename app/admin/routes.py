@@ -16,6 +16,7 @@ from . import admin_bp
 
 # Importar todos los componentes de rutas
 from .routes_components import accounts
+from .routes_components import booking_policy
 from .routes_components import auth
 from .routes_components import localities
 from .routes_components import procedures

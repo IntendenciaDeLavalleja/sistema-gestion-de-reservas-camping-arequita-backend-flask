@@ -10,7 +10,7 @@
     <div class="panel-field">
       <label for="{{ id }}">{{ 'Pago' if optional else '¿Cómo verificaste el pago?' }}</label>
       <select id="{{ id }}" name="payment_method" {{ 'required' if not optional }}>
-        <option value="">{{ 'Pendiente · guardar el cupo por 24 horas' if optional else 'Elegí una opción' }}</option>
+        <option value="">{{ 'Pendiente · ' ~ policy.hold_label if optional else 'Elegí una opción' }}</option>
         {% for value, label in methods.items() %}
           <option value="{{ value }}"{% if optional and request.form.get('payment_method') == value %} selected{% endif %}>{{ label }} · verificado</option>
         {% endfor %}
@@ -20,7 +20,10 @@
   {% if not new %}
   <div class="panel-heading panel-history-heading">
     <div><h1>Reservas</h1><p>Buscá una reserva, registrá pagos o consultá el historial.</p></div>
-    <a class="btn btn-primary" href="{{ url_for('admin.camping_pre_reservations', new='1', **filters) }}">{{ icon('plus', 19) }} Nueva reserva</a>
+    <div class="panel-form-buttons">
+      <a class="btn btn-ghost" href="{{ url_for('admin.booking_settings') }}">{{ icon('clock', 19) }} Plazos de reservas</a>
+      <a class="btn btn-primary" href="{{ url_for('admin.camping_pre_reservations', new='1', **filters) }}">{{ icon('plus', 19) }} Nueva reserva</a>
+    </div>
   </div>
   {% endif %}
 
@@ -31,9 +34,10 @@
       <a class="btn btn-ghost" href="{{ url_for('admin.camping_pre_reservations', **filters) }}">{{ icon('close', 17) }} Cerrar</a>
     </div>
     {% if services %}
-    <form method="post" action="{{ url_for('admin.camping_pre_reservations', **filters) }}" class="panel-form" aria-labelledby="new-reservation-title" data-reservation-form data-availability-url="{{ url_for('api.public_availability') }}">
+    <form method="post" action="{{ url_for('admin.camping_pre_reservations', **filters) }}" class="panel-form" aria-labelledby="new-reservation-title" data-reservation-form data-availability-url="{{ url_for('api.staff_availability') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="request_id" value="{{ request_id }}">
+      <input type="hidden" name="expected_policy_version" value="{{ policy.version }}">
       <fieldset>
         <legend>¿Cómo recibiste la reserva?</legend>
         <div class="panel-choice">
@@ -78,7 +82,7 @@
         {{ payment_options('reservation-payment', true) }}
         <button class="btn btn-primary" type="submit">Guardar reserva</button>
       </div>
-      <p class="panel-field-hint">Si ingresás un correo, le enviaremos el detalle. Si falta el pago, avisale que tiene 24 horas para acreditarlo.</p>
+      <p class="panel-field-hint">Si ingresás un correo, le enviaremos el detalle. {% if policy.hold_hours %}El plazo para acreditar el pago es de {{ policy.hold_label }}.{% else %}El cupo queda reservado hasta que confirmes el pago o canceles la pre-reserva.{% endif %}</p>
     </form>
     {% else %}
     <p>Agregá un alojamiento activo para poder tomar reservas.</p>
@@ -146,7 +150,7 @@
           <p class="panel-reservation-dates">{{ icon('calendar', 17) }} {{ item.check_in.strftime('%d/%m/%Y') }} al {{ item.check_out.strftime('%d/%m/%Y') }}</p>
         </div>
         {% if item.status == 'pendiente' %}
-        <p class="panel-deadline">{{ icon('clock', 17) }} Vence el {{ local_time(item.expires_at) }}{% if item.total_label %} · {{ item.total_label }}{% endif %}</p>
+        <p class="panel-deadline">{{ icon('clock', 17) }} {% if item.payment_deadline %}Vence el {{ local_time(item.payment_deadline) }}{% else %}Sin vencimiento automático{% endif %}{% if item.total_label %} · {{ item.total_label }}{% endif %}</p>
         {% elif item.archive_reason %}
         <p class="panel-history-reason">{{ item.archive_reason }}</p>
         {% endif %}

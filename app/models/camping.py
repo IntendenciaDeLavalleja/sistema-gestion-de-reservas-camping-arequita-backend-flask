@@ -1,5 +1,6 @@
 from app.utils.clock import utc_now
 from app.extensions import db
+from app.models.booking_policy import NO_EXPIRY
 
 # Association table for CampingService and Amenity
 service_amenities = db.Table('service_amenities',
@@ -204,6 +205,18 @@ class PreReservation(db.Model):
     updated_at = db.Column(db.DateTime, default=utc_now, onupdate=utc_now)
 
     @property
+    def payment_deadline(self):
+        return None if self.expires_at == NO_EXPIRY else self.expires_at
+
+    @property
+    def hold_hours(self):
+        # Los reenvíos y los reintentos usan el plazo original, no el vigente hoy.
+        if not self.payment_deadline or not self.created_at:
+            return None
+        seconds = (self.payment_deadline - self.created_at).total_seconds()
+        return int(seconds / 3600) if seconds > 0 and seconds % 3600 == 0 else None
+
+    @property
     def estimated_total(self):
         if self.quoted_rate is None:
             return None
@@ -243,7 +256,7 @@ class PreReservation(db.Model):
             'cancelled_by': self.cancelled_by,
             'archive_reason': self.archive_reason,
             'created_at': self.created_at.isoformat() if self.created_at else None,
-            'expires_at': self.expires_at.isoformat() if self.expires_at else None,
+            'expires_at': self.payment_deadline.isoformat() if self.payment_deadline else None,
         }
 
 

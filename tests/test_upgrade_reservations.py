@@ -115,3 +115,21 @@ def test_cleanup_handles_an_empty_site(previous_site):
     upgrade(*CLEAN)
     assert query('SELECT id FROM pre_reservations') == []
     assert query('SELECT available_units FROM camping_services ORDER BY id') == [(1,), (0,)]
+
+
+def test_booking_policy_upgrade_preserves_all_rows_and_existing_schema(previous_site):
+    upgrade('7c3e7b894ba2')
+    book('pendiente', 'confirmado', 'activo', 'completado', 'expirado', 'archivado_admin')
+    def existing():
+        inspector = sa.inspect(db.engine)
+        return {name: (query(f'SELECT * FROM "{name}" ORDER BY 1'),
+                       [(col['name'], str(col['type']), col['nullable']) for col in inspector.get_columns(name)])
+                for name in inspector.get_table_names() if name not in ('alembic_version', 'camping_booking_policy')}
+    before = existing()
+    upgrade()
+    assert existing() == before
+    assert query('SELECT hold_hours,advance_months,version FROM camping_booking_policy') == [(24, None, 0)]
+    downgrade = current_app.test_cli_runner().invoke(args=['db', 'downgrade', '7c3e7b894ba2'])
+    assert downgrade.exit_code == 0 and existing() == before
+    upgrade()
+    assert existing() == before

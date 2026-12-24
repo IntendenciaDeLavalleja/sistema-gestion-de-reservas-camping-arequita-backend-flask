@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% from 'admin/_icons.html' import icon %}
+{% block title %}Plazos de reservas{% endblock %}
+{% block content %}
+  <div class="panel-heading">
+    <div>
+      <h1>Plazos de reservas</h1>
+      <p>Los cambios se aplican al guardar. Las reservas ya registradas conservan sus condiciones.</p>
+    </div>
+    <a class="btn btn-ghost" href="{{ url_for('admin.camping_pre_reservations') }}">{{ icon('left', 18) }} Reservas</a>
+  </div>
+
+  <form method="post" class="panel-policy" data-policy data-today="{{ today.isoformat() }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="version" value="{{ policy.version }}">
+    <div class="panel-policy-grid">
+      <fieldset class="panel-form-card" {% if not policy.installed %}disabled{% endif %}>
+        <legend><span class="panel-type-icon">{{ icon('clock') }}</span> Vencimiento del pago</legend>
+        <p>Para pre-reservas pendientes de pago en la web, por teléfono y en ventanilla.</p>
+        <div class="panel-policy-choices">
+          <input id="hold-limited" type="radio" name="hold_mode" value="limited" required {% if policy.hold_hours is not none %}checked{% endif %}>
+          <label for="hold-limited">Por horas</label>
+          <input id="hold-unlimited" type="radio" name="hold_mode" value="unlimited" {% if policy.hold_hours is none %}checked{% endif %}>
+          <label for="hold-unlimited">Sin vencimiento</label>
+        </div>
+        <div class="panel-field">
+          <label for="hold-hours">Horas desde la creación</label>
+          <input id="hold-hours" type="number" name="hold_hours" inputmode="numeric" min="1" step="1"
+                 max="{{ max_hours }}" value="{{ policy.hold_hours or default_hours }}" placeholder="Sin vencimiento" aria-describedby="hold-description">
+        </div>
+        <p class="panel-field-hint" id="hold-description">Solo recepción puede confirmar el pago o cancelar una pre-reserva.</p>
+        <output for="hold-hours hold-limited hold-unlimited" aria-live="polite" data-hold-preview>
+          {% if policy.hold_hours %}El cupo se libera en {{ policy.hold_label }} si el pago sigue pendiente.{% else %}El cupo queda reservado hasta que recepción confirme el pago o cancele la pre-reserva.{% endif %}
+        </output>
+      </fieldset>
+      <fieldset class="panel-form-card" {% if not policy.installed %}disabled{% endif %}>
+        <legend><span class="panel-type-icon">{{ icon('calendar') }}</span> Calendario web</legend>
+        <p>Elegí cuántos meses completos habilitar después del actual. Recepción puede reservar más adelante.</p>
+        <div class="panel-policy-choices">
+          <input id="calendar-unlimited" type="radio" name="calendar_mode" value="unlimited" required {% if policy.advance_months is none %}checked{% endif %}>
+          <label for="calendar-unlimited">Sin límite</label>
+          <input id="calendar-limited" type="radio" name="calendar_mode" value="limited" {% if policy.advance_months is not none %}checked{% endif %}>
+          <label for="calendar-limited">Limitar meses</label>
+        </div>
+        <div class="panel-field">
+          <label for="advance-months">Meses adicionales</label>
+          <input id="advance-months" type="number" name="advance_months" inputmode="numeric" min="0" step="1"
+                 max="{{ max_months }}" value="{{ policy.advance_months or 0 }}" placeholder="Sin límite" aria-describedby="calendar-description">
+        </div>
+        <p class="panel-field-hint" id="calendar-description">Con 0 se habilita solo el mes actual. El límite avanza cada primero de mes en Uruguay.</p>
+        <output for="advance-months calendar-limited calendar-unlimited" aria-live="polite" data-calendar-preview>
+          {% if checkout %}Última noche disponible el {{ last_night.strftime('%d/%m/%Y') }}. Salida hasta el {{ checkout.strftime('%d/%m/%Y') }}.{% else %}El calendario web queda abierto sin límite de anticipación.{% endif %}
+        </output>
+      </fieldset>
+    </div>
+    <div class="panel-form-footer">
+      <p class="panel-field-hint">Actualmente guardado · {{ policy.hold_label }} · {{ policy.calendar_label }}</p>
+      <button class="btn btn-primary" type="submit" {% if not policy.installed %}disabled{% endif %}>{{ icon('check', 18) }} Guardar cambios</button>
+    </div>
+  </form>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='panel/booking-settings.js') }}"></script>{% endblock %}

@@ -11,20 +11,20 @@ from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
+from app.models.booking_policy import BookingPolicy
 from app.models.camping import CampingService, PreReservation
 from app.utils.clock import CAMPING_TIME_ZONE, camping_datetime, parse_calendar_date, utc_now
 from app.utils.logging_helper import add_activity
 
 
 MAX_STAY_NIGHTS = 366
-HOLD_TIME = timedelta(hours=24)
 PAYMENT_METHODS = {
     'email': 'Comprobante por correo',
     'whatsapp': 'Comprobante por WhatsApp',
     'ventanilla': 'Comprobante en ventanilla',
     'presencial': 'Pago en el camping',
 }
-EXPIRED_REASON = 'Venció el plazo de 24 horas sin pago confirmado.'
+EXPIRED_REASON = 'Venció el plazo de la pre-reserva sin pago confirmado.'
 PENDING_STATUSES = ('pendiente', 'pending')
 CONFIRMED_STATUSES = ('confirmado', 'confirmed')
 ACTIVE_STATUSES = ('activo', 'active')
@@ -123,6 +123,7 @@ def inventory_commitments(service_id: int) -> tuple[int, int]:
 
 def get_camping_availability(
     start_date: date, end_date: date, *, service_id: int | None = None, lang: str = 'es',
+    last_checkout: date | None = None,
 ) -> list[dict]:
     validate_stay_dates(start_date, end_date)
     query = select(CampingService).where(CampingService.is_active.is_(True))
@@ -130,6 +131,12 @@ def get_camping_availability(
         query = query.where(CampingService.id == service_id)
     services = db.session.scalars(query.order_by(CampingService.name_es, CampingService.id)).all()
     availability = available_units_by_night(services, start_date, end_date)
+    if last_checkout is not None and end_date > last_checkout:
+        # Los calendarios pueden consultar meses que cruzan el límite. Se conserva
+        # un resultado por noche, con cero cupos web a partir de la primera cerrada.
+        offset = max(0, (last_checkout - start_date).days)
+        for nights in availability.values():
+            nights[offset:] = [0] * (len(nights) - offset)
     return [
         {
             'service_id': service.id,
@@ -251,7 +258,7 @@ def new_code():
 
 def create_booking(*, service_id, check_in, check_out, guests, full_name, email, phone,
                    notes, lang, source, request_id=None, method=None, operator=None,
-                   expected_rate=None, expected_currency=None):
+                   expected_rate=None, expected_currency=None, expected_policy_version=None):
     validate_stay_dates(check_in, check_out)
     if check_in < camping_today():
         raise ValueError('La fecha de ingreso debe ser hoy o posterior.')
@@ -290,6 +297,13 @@ def create_booking(*, service_id, check_in, check_out, guests, full_name, email,
                 raise StayUnavailable()
             db.session.rollback()
             return previous, False
+    policy = BookingPolicy.load(booking=True)
+    if source == 'web':
+        last_checkout = policy.last_checkout(camping_today())
+        if last_checkout and check_out > last_checkout:
+            raise StayUnavailable(f'El calendario web admite salidas hasta el {last_checkout:%d/%m/%Y}.')
+    if method is None and expected_policy_version is not None and str(policy.version) != str(expected_policy_version):
+        raise StayUnavailable('Cambiaron las condiciones de reserva. Revisá las fechas y el plazo de pago.')
     if not guests or not 1 <= guests <= service.capacity:
         raise ValueError(f'La cantidad de personas debe estar entre 1 y {service.capacity}.')
     if ((expected_rate is not None and str(service.price) != str(expected_rate))
@@ -299,7 +313,7 @@ def create_booking(*, service_id, check_in, check_out, guests, full_name, email,
     now = utc_now().replace(microsecond=0)
     reservation = PreReservation(
         **values, code=new_code(), request_id=request_id or None, confirmation_token=str(uuid.uuid4()),
-        lang=lang, created_at=now, expires_at=now + HOLD_TIME,
+        lang=lang, created_at=now, expires_at=policy.expiry(now),
         quoted_rate=service.price, quoted_currency=service.currency,
         status='confirmado' if method else 'pendiente', confirmed_at=now if method else None,
         confirmed_by=operator if method else None, email_state='pending' if email else None,

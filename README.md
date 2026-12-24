@@ -67,14 +67,27 @@ Si usas password en Redis y no defines `REDIS_URL`, la app construye automática
 
 Asegurate de que MariaDB esté corriendo y la base de datos `camping_db` (o la que hayas puesto en .env) exista.
 
-Para una **base nueva** o una actualización que conserve el historial usá las migraciones incluidas. Si vas a retirar las reservas del sistema anterior, seguí directamente el apartado siguiente. La limpieza solo está disponible al aplicar la revisión `a13c57be924d` por primera vez.
+Para una **base nueva** o una actualización que conserve el historial usá las migraciones incluidas. Para configurar los plazos sobre una instalación existente, consultá [Plazos de reservas](#plazos-de-reservas). La limpieza solo está disponible al aplicar la revisión `a13c57be924d` por primera vez.
 
 ```bash
 flask --app app:create_app db upgrade
 flask --app app:create_app db current
 ```
 
-Si conservás el historial, las pendientes anteriores pasan a un máximo de 24 horas desde el alta. Revisá los vencimientos comunicados y las solicitudes superpuestas antes de migrar.
+Solo al aplicar por primera vez la revisión antigua `a13c57be924d`, las pendientes anteriores pasan a un máximo de 24 horas desde el alta. Revisá los vencimientos comunicados y las solicitudes superpuestas si partís de una revisión previa a esa.
+
+#### Plazos de reservas
+
+La actualización desde `7c3e7b894ba2` a `b62fe38cd190` crea únicamente `camping_booking_policy`. Conserva los datos y las columnas de las tablas actuales. La imagen de Flask no migra automáticamente.
+
+1. Verificá el respaldo y la revisión instalada con `flask --app app:create_app db current`. El procedimiento de plazos parte de `7c3e7b894ba2`.
+2. Con el código nuevo y la misma conexión de la instalación, ejecutá `flask --app app:create_app db upgrade` sin opciones de limpieza. Comprobá que `db current` y `db heads` indiquen `b62fe38cd190`.
+3. Publicá las versiones correspondientes del backend y el portal. Verificá `/ready` y **Reservas → Plazos de reservas**. Mantené los valores iniciales hasta que ambos estén actualizados. Si el backend arranca antes de la migración, la web sigue con 24 horas y calendario abierto y el formulario de ajustes informa que falta la migración.
+4. Si se requiere volver a las condiciones iniciales, seleccioná **Por horas** con 24 y **Sin límite**. El cambio afecta a nuevas solicitudes. Para revertir la aplicación se puede conservar la tabla adicional. Una versión antigua desconoce el modo sin vencimiento y podría mostrar el valor interno en registros creados con ese modo.
+
+La disponibilidad pública informa `policy.today`, `policy.last_checkout`, `policy.hold_hours` y `policy.version`. Tanto la última salida como las horas admiten `null` para indicar ausencia de límite. El portal envía `expected_policy_version` al reservar y recibe HTTP 409 si los plazos cambiaron. El servidor comprueba el calendario aun sin ese campo. Las altas y los reintentos usan el plazo de cada reserva.
+
+En la respuesta pública de alta, `expires_at` es un instante UTC o `null` si se deshabilitó el vencimiento. La columna actual es obligatoria y tiene índice. Internamente el modo sin vencimiento se representa con `9999-12-31 23:59:59` para conservar las consultas existentes de cupos y archivo. Para comunicar el plazo usá `payment_deadline`, que traduce ese valor a `None`.
 
 La comprobación de salud de Docker consulta `GET /ready` para verificar el acceso a la base y las columnas que usa el sistema de reservas.
 

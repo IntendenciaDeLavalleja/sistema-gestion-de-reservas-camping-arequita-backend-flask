@@ -43,6 +43,7 @@ def reception(monkeypatch):
     monkeypatch.setattr('app.admin.routes_components.pre_reservations.camping_today', stays.camping_today)
     monkeypatch.setattr('app.admin.routes.utc_now', lambda: clock[0])
     monkeypatch.setattr('app.admin.routes.camping_today', stays.camping_today)
+    monkeypatch.setattr('app.admin.routes_components.booking_policy.camping_today', stays.camping_today)
     monkeypatch.setattr('app.api.camping_today', stays.camping_today)
     monkeypatch.setattr('app.init_redis', lambda app: app.config.update(REDIS_AVAILABLE=False))
     monkeypatch.setattr(minio_service, 'init_app', lambda app: None)

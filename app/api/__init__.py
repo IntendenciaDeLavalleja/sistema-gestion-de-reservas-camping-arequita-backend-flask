@@ -1,12 +1,14 @@
 from datetime import datetime, timedelta, UTC
 import json
 from flask import current_app, Blueprint, jsonify, request
+from flask_login import login_required
 from werkzeug.datastructures import MultiDict
 from wtforms import Form, StringField, IntegerField, DateField, TextAreaField
 from wtforms.validators import DataRequired, Email, Length, NumberRange
 from app.extensions import db, limiter
 from app.services.cache_service import cache_service
 from app.models.camping import CampingService, HeroImage, ServiceTestimonial, Suggestion
+from app.models.booking_policy import BookingPolicy
 from app.services.email_service import send_camping_pre_reservation_email
 from app.services.reservation_service import (
     StayUnavailable,
@@ -155,8 +157,35 @@ def public_reviews_alias():
     return _public_testimonials_response()
 
 
+def _public_policy(policy, today, last_checkout):
+    return {
+        'today': today.isoformat(), 'last_checkout': last_checkout.isoformat() if last_checkout else None,
+        'hold_hours': policy.hold_hours, 'version': policy.version,
+    }
+
+
+@api_bp.get('/public/booking-policy')
+def public_booking_policy():
+    # Para abrir el buscador sin consultar el inventario completo de cada mes.
+    today = camping_today()
+    policy = BookingPolicy.load()
+    response = jsonify(_public_policy(policy, today, policy.last_checkout(today)))
+    response.cache_control.no_store = True
+    return response
+
+
 @api_bp.route('/public/availability', methods=['GET'])
 def public_availability():
+    return _availability_response(public=True)
+
+
+@api_bp.get('/admin/availability')
+@login_required
+def staff_availability():
+    return _availability_response(public=False)
+
+
+def _availability_response(*, public):
     service_id = request.args.get('service_id', type=int)
     if 'service_id' in request.args and (service_id is None or not 1 <= service_id <= 2_147_483_647):
         return jsonify({'error': 'Servicio inválido.'}), 400
@@ -167,9 +196,13 @@ def public_availability():
     except ValueError:
         return jsonify({'error': 'Ingresá las dos fechas en formato AAAA-MM-DD.'}), 400
 
+    policy = BookingPolicy.load() if public else None
+    today = camping_today()
+    last_checkout = policy.last_checkout(today) if policy else None
     try:
         services = get_camping_availability(
             start_date, end_date, service_id=service_id, lang=_safe_lang(request.args.get('lang')),
+            last_checkout=last_checkout,
         )
     except ValueError as error:
         return jsonify({'error': str(error)}), 400
@@ -177,7 +210,10 @@ def public_availability():
     if service_id is not None and not services:
         return jsonify({'error': 'Servicio no encontrado.'}), 404
 
-    response = jsonify({'start_date': start_date.isoformat(), 'end_date': end_date.isoformat(), 'services': services})
+    data = {'start_date': start_date.isoformat(), 'end_date': end_date.isoformat(), 'services': services}
+    if policy:
+        data['policy'] = _public_policy(policy, today, last_checkout)
+    response = jsonify(data)
     response.cache_control.no_store = True
     return response
 
@@ -200,6 +236,7 @@ def create_pre_reservation():
             email=form.email.data.strip().lower(), phone=form.phone.data.strip(), notes=(form.notes.data or '').strip(),
             lang=_safe_lang(form.lang.data), source='web', request_id=str(payload.get('request_id', '')),
             expected_rate=payload.get('expected_rate'), expected_currency=payload.get('expected_currency'),
+            expected_policy_version=payload.get('expected_policy_version'),
         )
     except LookupError as error:
         return jsonify({'error': str(error)}), 404
@@ -209,10 +246,22 @@ def create_pre_reservation():
         return jsonify({'error': str(error), 'code': 'availability_conflict'}), 409
 
     sent = send_camping_pre_reservation_email(reservation) if created else reservation.email_state == 'sent'
+    deadline = reservation.payment_deadline
+    hours = reservation.hold_hours
+    if reservation.status in ('confirmado', 'confirmed'):
+        message = 'Reserva confirmada.'
+    elif deadline is None:
+        message = 'Pre-reserva registrada sin vencimiento automático. El pago sigue pendiente.'
+    elif hours:
+        term = '1 hora' if hours == 1 else f'{hours} horas'
+        message = f'Pre-reserva registrada. Tenés {term} para pagar y presentar el comprobante.'
+    else:
+        message = 'Pre-reserva registrada. Revisá la fecha de vencimiento del pago.'
     return jsonify({
-        'message': 'Pre-reserva registrada. Tenés 24 horas para pagar y presentar el comprobante.',
+        'message': message,
         'code': reservation.code,
-        'expires_at': reservation.expires_at.replace(tzinfo=UTC).isoformat(),
+        'expires_at': deadline.replace(tzinfo=UTC).isoformat() if deadline else None,
+        'hold_hours': hours,
         'email_sent': sent,
         'payment_phone': current_app.config['PAYMENT_PHONE'],
         'payment_email': current_app.config['PAYMENT_EMAIL'],

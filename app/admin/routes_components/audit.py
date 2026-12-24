@@ -15,6 +15,7 @@ from ..access import superuser_required
 
 
 ACTION_LABELS = {
+    'BOOKING_POLICY_UPDATE': 'Cambio en los plazos de reservas',
     'ADMIN_ACCOUNT_CREATE': 'Alta de administrador',
     'ADMIN_ACCOUNT_UPDATE': 'Edición de administrador',
     'ADMIN_ACCOUNT_DELETE': 'Eliminación de administrador',
