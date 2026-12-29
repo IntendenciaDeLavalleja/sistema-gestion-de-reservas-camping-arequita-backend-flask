@@ -81,7 +81,7 @@ Solo al aplicar por primera vez la revisión antigua `a13c57be924d`, las pendien
 La actualización desde `7c3e7b894ba2` a `b62fe38cd190` crea únicamente `camping_booking_policy`. Conserva los datos y las columnas de las tablas actuales. La imagen de Flask no migra automáticamente.
 
 1. Verificá el respaldo y la revisión instalada con `flask --app app:create_app db current`. El procedimiento de plazos parte de `7c3e7b894ba2`.
-2. Con el código nuevo y la misma conexión de la instalación, ejecutá `flask --app app:create_app db upgrade` sin opciones de limpieza. Comprobá que `db current` y `db heads` indiquen `b62fe38cd190`.
+2. Con el código nuevo y la misma conexión de la instalación, ejecutá `flask --app app:create_app db upgrade` sin opciones de limpieza. Comprobá que `db current` y `db heads` coincidan. Si la versión incluye novedades, también se aplicará su migración.
 3. Publicá las versiones correspondientes del backend y el portal. Verificá `/ready` y **Reservas → Plazos de reservas**. Mantené los valores iniciales hasta que ambos estén actualizados. Si el backend arranca antes de la migración, la web sigue con 24 horas y calendario abierto y el formulario de ajustes informa que falta la migración.
 4. Si se requiere volver a las condiciones iniciales, seleccioná **Por horas** con 24 y **Sin límite**. El cambio afecta a nuevas solicitudes. Para revertir la aplicación se puede conservar la tabla adicional. Una versión antigua desconoce el modo sin vencimiento y podría mostrar el valor interno en registros creados con ese modo.
 
@@ -90,6 +90,16 @@ La disponibilidad pública informa `policy.today`, `policy.last_checkout`, `poli
 En la respuesta pública de alta, `expires_at` es un instante UTC o `null` si se deshabilitó el vencimiento. La columna actual es obligatoria y tiene índice. Internamente el modo sin vencimiento se representa con `9999-12-31 23:59:59` para conservar las consultas existentes de cupos y archivo. Para comunicar el plazo usá `payment_deadline`, que traduce ese valor a `None`.
 
 La comprobación de salud de Docker consulta `GET /ready` para verificar el acceso a la base y las columnas que usa el sistema de reservas.
+
+#### Novedades de portada
+
+La revisión `9d73ac1be602` parte de `b62fe38cd190` y solo agrega la tabla `camping_news`. El portal funciona sin banner hasta que se publique una nota. Antes de aplicar la migración, el panel informa que la sección aún no está disponible.
+
+1. Prepará las dos aplicaciones actualizadas. Docker compila los recursos del editor. Si instalás el backend manualmente, ejecutá `npm ci` y `npm run build` en su directorio. Las dos imágenes usan la misma configuración de MinIO y URL pública que las fotos del camping.
+2. Verificá el respaldo y la revisión inicial con `flask --app app:create_app db current`. Ejecutá `flask --app app:create_app db upgrade` **sin opciones de limpieza**. Comprobá con `flask --app app:create_app db current` y `flask --app app:create_app db heads` que ambas revisiones sean `9d73ac1be602` para esta versión.
+3. Verificá `/ready`, **Más opciones → Novedades** y `GET /api/public/news/banner`. Sin novedad, esa ruta y `GET /api/public/news` devuelven `null`. La primera entrega el título y las URL de las imágenes. La segunda incluye además la fecha y las operaciones de texto enriquecido que se muestran en `/novedades/`.
+
+La edición comprueba la revisión de la nota para evitar sobrescrituras simultáneas. Si falla la carga de las imágenes, la anterior sigue publicada. Si falla el borrado de una imagen sustituida, revisá **Más opciones → Herramientas avanzadas → Archivos del sitio**. Para volver a una versión anterior de la aplicación se puede conservar la tabla. Revertir esta migración borra la novedad.
 
 #### Actualización de Arequita sin reservas anteriores
 

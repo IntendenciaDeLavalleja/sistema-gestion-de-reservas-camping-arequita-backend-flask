@@ -26,6 +26,7 @@ from .routes_components import audit
 from .routes_components import amenities
 from .routes_components import services
 from .routes_components import hero_images
+from .routes_components import news
 from .routes_components import reviews
 from .routes_components import pre_reservations
 from .routes_components import occupancy

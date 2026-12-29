@@ -9,6 +9,7 @@ from app.extensions import db, limiter
 from app.services.cache_service import cache_service
 from app.models.camping import CampingService, HeroImage, ServiceTestimonial, Suggestion
 from app.models.booking_policy import BookingPolicy
+from app.models.news import CampingNews
 from app.services.email_service import send_camping_pre_reservation_email
 from app.services.reservation_service import (
     StayUnavailable,
@@ -99,6 +100,15 @@ def public_services():
          'bookable_units': service.available_units, 'availability_date': today.isoformat()}
         for service in services
     ])
+    response.cache_control.no_store = True
+    return response
+
+
+@api_bp.get('/public/news', defaults={'banner_only': False})
+@api_bp.get('/public/news/banner', defaults={'banner_only': True})
+def public_news(banner_only):
+    news = CampingNews.current(banner_only=banner_only)
+    response = jsonify(news.public_data(banner_only=banner_only) if news else None)
     response.cache_control.no_store = True
     return response
 

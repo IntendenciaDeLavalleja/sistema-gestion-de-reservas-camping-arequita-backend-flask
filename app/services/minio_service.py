@@ -7,7 +7,7 @@ import urllib3
 from PIL import Image, ImageOps
 
 
-def prepare_photo(uploaded):
+def prepare_photo(uploaded, *, required_size=None):
     """Validar el contenido y orientar fotos de celular sin publicar metadatos."""
     data = uploaded.stream.read(12 * 1024 * 1024 + 1)
     if len(data) > 12 * 1024 * 1024:
@@ -16,8 +16,16 @@ def prepare_photo(uploaded):
         with Image.open(io.BytesIO(data), formats=['JPEG', 'PNG', 'WEBP']) as image:
             if image.width * image.height > 25_000_000:
                 raise ValueError('La foto supera los 25 megapíxeles. Elegí una más pequeña.')
-            image.thumbnail((2400, 2400))
+            if required_size is None:
+                image.thumbnail((2400, 2400))
+            elif getattr(image, 'is_animated', False):
+                raise ValueError('Elegí una imagen fija, sin animación.')
             photo = ImageOps.exif_transpose(image)
+            if required_size and photo.size != required_size:
+                width, height = required_size
+                raise ValueError(
+                    f'La imagen mide {photo.width} × {photo.height} px. Se necesitan {width} × {height} px.'
+                )
             output = io.BytesIO()
             photo.save(output, 'WEBP', quality=86)
             return output.getvalue()

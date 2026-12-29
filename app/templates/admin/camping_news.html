@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% from 'admin/_icons.html' import icon %}
+{% block title %}Novedades{% endblock %}
+{% block page_styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='admin/quill.snow.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='panel/news.css') }}">
+{% endblock %}
+{% block content %}
+  <div class="panel-heading">
+    <div>
+      <h1>{{ 'Novedades' if editing or not news else 'Nueva novedad' }}</h1>
+      <p>Una sola novedad en la portada, debajo de las fotos de bienvenida.</p>
+    </div>
+    <div class="panel-form-buttons">
+      <a class="btn btn-ghost" href="{{ url_for('admin.tools') }}">{{ icon('left', 18) }} Más opciones</a>
+      {% if editing %}
+        <a class="btn btn-primary" href="{{ url_for('admin.camping_news', nueva=1) }}">{{ icon('plus', 18) }} Nueva novedad</a>
+      {% elif news %}
+        <a class="btn btn-ghost" href="{{ url_for('admin.camping_news') }}">Volver a la publicada</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if not installed %}
+    <p class="panel-message" data-category="error">Falta aplicar la migración de novedades. El resto del sitio sigue disponible.</p>
+  {% else %}
+    {% if news and not editing %}
+      <div class="news-warning" role="note">
+        {{ icon('refresh', 22) }}
+        <div><strong>Vas a sustituir «{{ news.title }}».</strong>
+        <p>La anterior seguirá en la portada hasta que publiques esta. Después no podrás recuperarla.</p></div>
+      </div>
+    {% endif %}
+    <form id="news-form" method="post" enctype="multipart/form-data"
+          action="{{ url_for('admin.publish_news') }}" data-return="{{ url_for('admin.camping_news') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="revision" value="{{ news.revision if news else '' }}">
+      <input type="hidden" name="action" value="{{ 'edit' if editing else 'replace' if news else 'publish' }}">
+      <div class="news-columns">
+        <section class="panel-form-card news-note">
+          <div class="news-heading">
+            <span class="panel-type-icon">{{ icon('news') }}</span><h2>Contenido de la página</h2>
+            {% if editing %}<span class="news-live">{{ icon('check', 15) }} Publicada</span>{% endif %}
+          </div>
+          <label class="news-label" for="news-title">Título</label>
+          <input id="news-title" name="title" required maxlength="{{ max_title }}" placeholder="Título de la novedad"
+                 value="{{ news.title if editing else '' }}">
+          <div class="news-label" id="body-label">Texto de la novedad</div>
+          <div id="news-toolbar" role="toolbar" aria-label="Formato del texto">
+            {% for key, value, description in [
+              ('header','2','Subtítulo'), ('header','3','Encabezado menor'), ('bold','','Negrita'),
+              ('italic','','Cursiva'), ('underline','','Subrayado'), ('list','bullet','Lista con viñetas'),
+              ('list','ordered','Lista numerada'), ('blockquote','','Cita'), ('link','','Enlace'), ('clean','','Quitar formato')
+            ] %}
+              <button type="button" class="ql-{{ key }}" {% if value %}value="{{ value }}"{% endif %}
+                      aria-label="{{ description }}" title="{{ description }}"></button>
+            {% endfor %}
+          </div>
+          <div id="news-editor" data-limit="{{ max_text }}" data-content='{{ (news.content if editing else [])|tojson }}'></div>
+          <div class="news-help"><p>Incluí en la nota los datos importantes del banner.</p><span id="news-count"></span></div>
+        </section>
+        <section class="panel-form-card news-images">
+          <div class="news-heading"><span class="panel-type-icon">{{ icon('photo') }}</span><h2>Imágenes del banner</h2></div>
+          <p>JPG, PNG o WebP de hasta 12 MB cada una. Usá las medidas exactas para evitar recortes.</p>
+          {% if editing %}<p>Si no elegís otras imágenes, se conservan las actuales.</p>{% endif %}
+          {% for name, (label, size) in banners.items() %}
+            {% set src = (news.desktop_url if name == 'desktop' else news.mobile_url) if editing else '' %}
+            <div class="news-upload">
+              <label class="news-label" for="news-{{ name }}">{{ label }}<span>{{ size[0] }} × {{ size[1] }} px</span></label>
+              <label class="news-frame news-{{ name }}" for="news-{{ name }}">
+                <img {% if src %}src="{{ src }}"{% else %}hidden{% endif %} alt="Vista previa para {{ label|lower }}">
+                <span>{{ icon('photo', 20) }} Elegí la imagen</span>
+              </label>
+              <input type="file" name="{{ name }}" id="news-{{ name }}" accept="image/png,image/jpeg,image/webp"
+                     data-width="{{ size[0] }}" data-height="{{ size[1] }}" {% if not editing %}required{% endif %}>
+              <p class="news-file-error" role="alert"></p>
+              <button type="button" class="news-reset" hidden>{{ 'Conservar imagen publicada' if editing else 'Quitar selección' }}</button>
+            </div>
+          {% endfor %}
+        </section>
+      </div>
+      <div id="news-error" class="panel-message" data-category="error" role="alert" tabindex="-1" hidden></div>
+      <div class="news-save">
+        {% if editing %}
+          <div><strong>Última actualización</strong> · {{ updated.strftime('%d/%m/%Y a las %H:%M') }}</div>
+          <button type="button" id="remove-news" class="btn btn-outline btn-error" disabled>Retirar novedad</button>
+        {% else %}
+          <div>La publicación será visible de inmediato.</div>
+        {% endif %}
+        <button id="save-news" type="submit" class="btn btn-primary" disabled>
+          {{ icon('check', 18) }} {{ 'Guardar cambios' if editing else 'Sustituir y publicar' if news else 'Publicar novedad' }}
+        </button>
+      </div>
+      <p class="panel-field-hint" id="editor-unavailable">Cargando editor. Si no aparece, revisá que los recursos del panel estén instalados.</p>
+    </form>
+
+    {% if news %}
+      <dialog class="panel-dialog" id="news-confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+        <div class="panel-dialog-heading"><h2 id="confirm-title">{{ '¿Retirar la novedad?' if editing else '¿Sustituir la novedad publicada?' }}</h2></div>
+        <p id="confirm-text">Se eliminarán el texto y los banners de <strong>«{{ news.title }}»</strong>.
+          {{ 'La portada quedará sin novedad.' if editing else 'La nueva publicación ocupará su lugar.' }}
+          <strong>No se puede deshacer.</strong></p>
+        <form method="dialog" class="panel-form-buttons">
+          <button class="btn btn-ghost" value="cancel" autofocus>Cancelar</button>
+          <button class="btn btn-error" value="confirm">{{ 'Sí, retirar' if editing else 'Sí, sustituir y publicar' }}</button>
+        </form>
+      </dialog>
+    {% endif %}
+    <dialog class="panel-dialog" id="news-link" aria-labelledby="link-heading">
+      <div class="panel-dialog-heading"><h2 id="link-heading">Enlace</h2></div>
+      <form method="dialog" class="panel-form">
+        <div class="panel-field"><label for="link-url">Dirección del enlace</label>
+          <input type="url" required id="link-url" pattern="https?://.+" placeholder="https://" maxlength="2048" autofocus>
+        </div>
+        <div class="panel-form-buttons">
+          <button class="btn btn-ghost" value="cancel" formnovalidate>Cancelar</button>
+          <button class="btn btn-primary" value="confirm">Insertar enlace</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+{% endblock %}
+{% block scripts %}
+  {% if installed %}
+    <script defer src="{{ url_for('static', filename='admin/quill.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='panel/news.js') }}"></script>
+  {% endif %}
+{% endblock %}

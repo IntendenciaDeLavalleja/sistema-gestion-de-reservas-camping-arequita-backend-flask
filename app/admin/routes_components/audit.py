@@ -15,6 +15,10 @@ from ..access import superuser_required
 
 
 ACTION_LABELS = {
+    'NEWS_PUBLISH': 'Publicación de novedad',
+    'NEWS_EDIT': 'Edición de novedad',
+    'NEWS_REPLACE': 'Sustitución de novedad',
+    'NEWS_REMOVE': 'Retiro de novedad',
     'BOOKING_POLICY_UPDATE': 'Cambio en los plazos de reservas',
     'ADMIN_ACCOUNT_CREATE': 'Alta de administrador',
     'ADMIN_ACCOUNT_UPDATE': 'Edición de administrador',

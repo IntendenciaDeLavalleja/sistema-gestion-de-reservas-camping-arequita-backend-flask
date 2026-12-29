@@ -126,10 +126,29 @@ def test_booking_policy_upgrade_preserves_all_rows_and_existing_schema(previous_
                        [(col['name'], str(col['type']), col['nullable']) for col in inspector.get_columns(name)])
                 for name in inspector.get_table_names() if name not in ('alembic_version', 'camping_booking_policy')}
     before = existing()
-    upgrade()
+    upgrade('b62fe38cd190')
     assert existing() == before
     assert query('SELECT hold_hours,advance_months,version FROM camping_booking_policy') == [(24, None, 0)]
     downgrade = current_app.test_cli_runner().invoke(args=['db', 'downgrade', '7c3e7b894ba2'])
     assert downgrade.exit_code == 0 and existing() == before
-    upgrade()
+    upgrade('b62fe38cd190')
     assert existing() == before
+
+
+def test_news_is_additive_and_reversible(previous_site):
+    upgrade('b62fe38cd190')
+    book('pendiente', 'confirmado')
+    def prior_tables():
+        inspector = sa.inspect(db.engine)
+        return {name: (query(f'SELECT * FROM "{name}" ORDER BY 1'), str(inspector.get_columns(name)))
+                for name in inspector.get_table_names() if name not in ('alembic_version', 'camping_news')}
+
+    before = prior_tables()
+    upgrade()
+    assert query('SELECT version_num FROM alembic_version') == [('9d73ac1be602',)]
+    assert query('SELECT * FROM camping_news') == []
+    assert prior_tables() == before
+    downgrade = current_app.test_cli_runner().invoke(args=['db', 'downgrade', 'b62fe38cd190'])
+    assert downgrade.exit_code == 0 and prior_tables() == before
+    upgrade()
+    assert prior_tables() == before

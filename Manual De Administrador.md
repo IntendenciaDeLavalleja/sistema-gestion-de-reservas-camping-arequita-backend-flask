@@ -68,6 +68,18 @@ En **Alojamientos → Editar** podés cambiar el nombre, la descripción, el pre
 - Si querés dejar de ofrecer un alojamiento, desmarcá **Mostrar en el sitio web**. Se conserva el historial y se puede seguir atendiendo a quienes ya reservaron.
 - En **Más opciones** podés cambiar las fotos de portada, testimonios y comodidades, y leer sugerencias.
 
+## Publicar una novedad
+
+En **Más opciones → Novedades** podés publicar un único aviso debajo de las fotos de bienvenida, antes de los alojamientos. Al tocar el banner se abre la nota completa.
+
+1. Escribí un título breve y la información de la nota. Podés usar subtítulos, negrita, cursiva, subrayado, listas, citas y enlaces. Incluí en el texto las fechas, los horarios y cualquier otro dato importante de la imagen.
+2. Elegí dos imágenes fijas en JPG, PNG o WebP de hasta 12 MB cada una. Las medidas exactas son **1920 × 480 px para escritorio** y **800 × 400 px para celular**. Revisá las dos vistas previas.
+3. Tocá **Publicar novedad** y comprobá el resultado en la portada.
+
+Para corregir la nota, abrila y elegí **Guardar cambios**. Las imágenes que no cambies se conservan. Si otra persona la editó mientras trabajabas, recargá la página y revisá su versión antes de continuar.
+
+**Nueva novedad** abre un formulario en blanco. La actual sigue visible mientras preparás la siguiente. Verificá el título que se va a eliminar antes de confirmar **Sí, sustituir y publicar**. Cuando termine la actividad también podés elegir **Retirar novedad** para dejar la portada sin banner. **Ambas acciones son definitivas.** El registro de actividad permite consultar quién hizo el cambio y cuándo, sin guardar versiones anteriores de la nota.
+
 ## Cuentas y registro de actividad
 
 Un superadministrador puede abrir **Más opciones → Administración → Administradores** para dar de alta otras cuentas o editar su correo de acceso, rol, estado y contraseña. La cuenta inicia sesión con el código que recibe en su correo. Cambiar el acceso, el rol, el correo o la contraseña cierra las sesiones de esa cuenta.
